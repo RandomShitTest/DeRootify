@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
@@ -14,9 +15,13 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -26,7 +31,7 @@ public class MainActivity extends Activity {
     private static final int REQ_STORAGE = 1001;
     private static final int STEP_DELAY_MS = 650;
 
-    private TextView rootStatus, statusLine, log, footer, toggleDetails;
+    private TextView rootStatus, statusLine, log, footer, toggleDetails, updateBanner;
     private ProgressBar progress;
     private Button btnClean, btnRecheck, btnOpenManager, btnOpenTiramisu, btnRemoveSelf;
     private LinearLayout setupGroup, progressGroup;
@@ -69,6 +74,21 @@ public class MainActivity extends Activity {
         "/data/local/tmp/frida-server"
     };
 
+    // Fallback su binary locations, tried if the bare "su" command isn't resolvable
+    // via this app process's PATH (some root managers don't put it on PATH for apps).
+    private static final String[] SU_PATHS = {
+        "su",
+        "/system/bin/su",
+        "/system/xbin/su",
+        "/sbin/su",
+        "/su/bin/su",
+        "/vendor/bin/su",
+        "/data/adb/ksu/bin/su",
+        "/debug_ramdisk/su"
+    };
+
+    private static final String GITHUB_REPO = "RandomShitTest/DeRootify";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -87,6 +107,7 @@ public class MainActivity extends Activity {
         setupGroup = (LinearLayout) findViewById(R.id.setupGroup);
         progressGroup = (LinearLayout) findViewById(R.id.progressGroup);
         toggleDetails = (TextView) findViewById(R.id.toggleDetails);
+        updateBanner = (TextView) findViewById(R.id.updateBanner);
 
         btnClean.setOnClickListener(v -> ensurePermissionThenClean());
         btnRecheck.setOnClickListener(v -> checkRoot());
@@ -100,6 +121,41 @@ public class MainActivity extends Activity {
 
         setUpTiramisuShortcut();
         checkRoot();
+        checkForUpdate();
+    }
+
+    /** Looks up the latest GitHub release and shows a banner if it's newer than this build. */
+    private void checkForUpdate() {
+        new Thread(() -> {
+            try {
+                String currentVersion = getPackageManager()
+                        .getPackageInfo(getPackageName(), 0).versionName;
+                URL url = new URL("https://api.github.com/repos/" + GITHUB_REPO + "/releases/latest");
+                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestProperty("User-Agent", "DeRootify-App");
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
+                if (conn.getResponseCode() != 200) return;
+                BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) sb.append(line);
+                conn.disconnect();
+
+                String tag = new JSONObject(sb.toString()).optString("tag_name", "");
+                String latest = tag.startsWith("v") ? tag.substring(1) : tag;
+                if (!latest.isEmpty() && !latest.equals(currentVersion)) {
+                    mainHandler.post(() -> {
+                        updateBanner.setText("Update available: v" + latest + " (you have v" + currentVersion + ") - tap to download");
+                        updateBanner.setVisibility(View.VISIBLE);
+                        updateBanner.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW,
+                                Uri.parse("https://github.com/" + GITHUB_REPO + "/releases/latest"))));
+                    });
+                }
+            } catch (Exception e) {
+                // No internet, rate-limited, or malformed response - fail silently, no banner.
+            }
+        }).start();
     }
 
     /** Shows a shortcut to launch Tiramisu directly, if it's installed. */
@@ -331,26 +387,32 @@ public class MainActivity extends Activity {
     }
 
     private boolean tryRunAsRoot(String cmd) {
-        try {
-            Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
-            int code = p.waitFor();
-            return code == 0;
-        } catch (Exception e) {
-            return false;
+        for (String suPath : SU_PATHS) {
+            try {
+                Process p = Runtime.getRuntime().exec(new String[]{suPath, "-c", cmd});
+                int code = p.waitFor();
+                if (code == 0) return true;
+            } catch (Exception e) {
+                // this su path didn't resolve - try the next one
+            }
         }
+        return false;
     }
 
     private String runAsRootCaptureOutput(String cmd) {
-        try {
-            Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
-            BufferedReader out = new BufferedReader(new InputStreamReader(p.getInputStream()));
-            StringBuilder sb = new StringBuilder();
-            String l;
-            while ((l = out.readLine()) != null) sb.append(l).append("\n");
-            p.waitFor();
-            return sb.toString();
-        } catch (Exception e) {
-            return null;
+        for (String suPath : SU_PATHS) {
+            try {
+                Process p = Runtime.getRuntime().exec(new String[]{suPath, "-c", cmd});
+                BufferedReader out = new BufferedReader(new InputStreamReader(p.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String l;
+                while ((l = out.readLine()) != null) sb.append(l).append("\n");
+                int code = p.waitFor();
+                if (code == 0) return sb.toString();
+            } catch (Exception e) {
+                // this su path didn't resolve - try the next one
+            }
         }
+        return null;
     }
 }
