@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#15181A">
+
+<LinearLayout
+    android:orientation="vertical"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:padding="22dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="DeRootify"
+        android:textSize="26sp"
+        android:textStyle="bold"
+        android:textColor="#F5F5F5"
+        android:letterSpacing="0.01" />
+
+    <View
+        android:layout_width="40dp"
+        android:layout_height="3dp"
+        android:layout_marginTop="6dp"
+        android:background="#D9720A" />
+
+    <TextView
+        android:id="@+id/rootStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:padding="14dp"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:textColor="#F5F5F5"
+        android:background="@drawable/card_bg"
+        android:text="Checking root status..." />
+
+    <Button
+        android:id="@+id/btnRecheck"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:backgroundTint="#2A2F33"
+        android:textColor="#D9720A"
+        android:text="RECHECK ROOT" />
+
+    <Button
+        android:id="@+id/btnOpenManager"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:backgroundTint="#D9720A"
+        android:textColor="#15181A"
+        android:textStyle="bold"
+        android:visibility="gone"
+        android:text="OPEN ROOT MANAGER" />
+
+    <Button
+        android:id="@+id/btnOpenTiramisu"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:backgroundTint="#2A2F33"
+        android:textColor="#D9720A"
+        android:visibility="gone"
+        android:text="OPEN TIRAMISU" />
+
+    <TextView
+        android:id="@+id/statusLine"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="22dp"
+        android:textSize="15sp"
+        android:textColor="#F5F5F5"
+        android:text="Idle" />
+
+    <ProgressBar
+        android:id="@+id/progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="8dp"
+        android:layout_marginTop="8dp"
+        android:max="100"
+        android:progress="0"
+        android:progressTint="#D9720A"
+        android:progressBackgroundTint="#2A2F33" />
+
+    <Button
+        android:id="@+id/btnClean"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:backgroundTint="#D9720A"
+        android:textColor="#15181A"
+        android:textStyle="bold"
+        android:text="DEROOT NOW"
+        android:enabled="false" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:textColor="#78909C"
+        android:letterSpacing="0.08"
+        android:text="DETAILS" />
+
+    <TextView
+        android:id="@+id/log"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/card_bg"
+        android:fontFamily="monospace"
+        android:textIsSelectable="true"
+        android:textColor="#90A4AE"
+        android:textSize="12sp"
+        android:lineSpacingExtra="3dp"
+        android:text="Root with Tiramisu, tap Recheck Root, then Deroot Now." />
+
+    <TextView
+        android:id="@+id/footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:textColor="#546E7A"
+        android:textSize="12sp"
+        android:text="" />
+
+</LinearLayout>
+</ScrollView>
