@@ -60,7 +60,13 @@ public class MainActivity extends Activity {
         "/data/local/tmp/tiramisu",
         "/data/local/tmp/.tiramisu",
         "/data/local/tmp/.tcmd",
-        "/data/local/tmp/run-out.txt"
+        "/data/local/tmp/run-out.txt",
+        "/data/local/tmp/tiramisu-q2",
+        "/data/local/tmp/mochi",
+        "/data/local/tmp/mochi.log",
+        "/data/local/tmp/q2.log",
+        "/data/local/tmp/q2root.log",
+        "/data/local/tmp/frida-server"
     };
 
     @Override
@@ -232,7 +238,7 @@ public class MainActivity extends Activity {
             boolean suOk = tryRunAsRoot("rm -rf " + String.join(" ", TMP_LEFTOVERS));
             sleep(400);
             if (suOk) {
-                logLine("Exploit leftovers removed: tiramisu, .tiramisu, .tcmd, run-out.txt");
+                logLine("Exploit leftovers removed (" + TMP_LEFTOVERS.length + " known paths)");
             } else {
                 logLine("Root access lost mid-run - exploit-leftover cleanup skipped");
             }
