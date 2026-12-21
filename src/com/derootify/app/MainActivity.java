@@ -8,7 +8,9 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
@@ -24,24 +26,35 @@ public class MainActivity extends Activity {
     private static final int REQ_STORAGE = 1001;
     private static final int STEP_DELAY_MS = 650;
 
-    private TextView rootStatus, statusLine, log, footer;
+    private TextView rootStatus, statusLine, log, footer, toggleDetails;
     private ProgressBar progress;
-    private Button btnClean, btnRecheck, btnOpenManager, btnOpenTiramisu;
+    private Button btnClean, btnRecheck, btnOpenManager, btnOpenTiramisu, btnRemoveSelf;
+    private LinearLayout setupGroup, progressGroup;
     private Handler mainHandler = new Handler(Looper.getMainLooper());
     private StringBuilder logBuf = new StringBuilder();
     private boolean isRooted = false;
     private boolean running = false;
+    private boolean detailsShown = false;
 
-    private static final String[] KNOWN_ROOT_PKGS = {
+    // Root managers that have their own "grant superuser to this app" screen.
+    // Tiramisu itself is NOT one of these - it's the exploit app, not the su granter.
+    private static final String[] ROOT_MANAGER_APPS = {
         "com.sukisu.nova",
         "com.topjohnwu.magisk",
         "eu.chainfire.supersu",
         "com.noshufou.android.su",
         "com.koushikdutta.superuser",
         "com.kingouser.com",
-        "me.weishu.kernelsu",
-        "tir.am.isu"
+        "me.weishu.kernelsu"
     };
+
+    // Everything deroot should offer to uninstall, including Tiramisu itself.
+    private static final String[] KNOWN_ROOT_PKGS;
+    static {
+        KNOWN_ROOT_PKGS = new String[ROOT_MANAGER_APPS.length + 1];
+        System.arraycopy(ROOT_MANAGER_APPS, 0, KNOWN_ROOT_PKGS, 0, ROOT_MANAGER_APPS.length);
+        KNOWN_ROOT_PKGS[ROOT_MANAGER_APPS.length] = "tir.am.isu";
+    }
 
     private static final String[] TMP_LEFTOVERS = {
         "/data/local/tmp/tiramisu",
@@ -64,9 +77,20 @@ public class MainActivity extends Activity {
         btnRecheck = (Button) findViewById(R.id.btnRecheck);
         btnOpenManager = (Button) findViewById(R.id.btnOpenManager);
         btnOpenTiramisu = (Button) findViewById(R.id.btnOpenTiramisu);
+        btnRemoveSelf = (Button) findViewById(R.id.btnRemoveSelf);
+        setupGroup = (LinearLayout) findViewById(R.id.setupGroup);
+        progressGroup = (LinearLayout) findViewById(R.id.progressGroup);
+        toggleDetails = (TextView) findViewById(R.id.toggleDetails);
 
         btnClean.setOnClickListener(v -> ensurePermissionThenClean());
         btnRecheck.setOnClickListener(v -> checkRoot());
+        btnRemoveSelf.setOnClickListener(v -> new Thread(() ->
+                tryRunAsRoot("pm uninstall " + getPackageName())).start());
+        toggleDetails.setOnClickListener(v -> {
+            detailsShown = !detailsShown;
+            log.setVisibility(detailsShown ? View.VISIBLE : View.GONE);
+            toggleDetails.setText(detailsShown ? "HIDE DETAILS \u25B4" : "SHOW DETAILS \u25BE");
+        });
 
         setUpTiramisuShortcut();
         checkRoot();
@@ -95,7 +119,7 @@ public class MainActivity extends Activity {
             String managerLabel = null;
             if (!rooted) {
                 PackageManager pm = getPackageManager();
-                for (String pkg : KNOWN_ROOT_PKGS) {
+                for (String pkg : ROOT_MANAGER_APPS) {
                     try {
                         ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
                         managerPkg = pkg;
@@ -115,12 +139,15 @@ public class MainActivity extends Activity {
                     rootStatus.setBackgroundColor(0xFF1F3D24);
                     rootStatus.setTextColor(0xFF66BB6A);
                     btnClean.setEnabled(true);
+                    btnOpenManager.setVisibility(android.view.View.GONE);
+                    setupGroup.setVisibility(View.GONE);
                 } else if (foundPkg != null) {
                     rootStatus.setText(foundLabel + " found, but hasn't granted access yet");
                     rootStatus.setBackgroundColor(0xFF3D211F);
                     rootStatus.setTextColor(0xFFE57373);
                     btnClean.setEnabled(false);
-                    btnOpenManager.setText("OPEN " + foundLabel.toUpperCase());
+                    setupGroup.setVisibility(View.VISIBLE);
+                    btnOpenManager.setText(foundLabel.toUpperCase());
                     btnOpenManager.setVisibility(android.view.View.VISIBLE);
                     btnOpenManager.setOnClickListener(v -> {
                         Intent launch = getPackageManager().getLaunchIntentForPackage(foundPkg);
@@ -131,6 +158,7 @@ public class MainActivity extends Activity {
                     rootStatus.setBackgroundColor(0xFF3D211F);
                     rootStatus.setTextColor(0xFFE57373);
                     btnClean.setEnabled(false);
+                    setupGroup.setVisibility(View.VISIBLE);
                 }
             });
         }).start();
@@ -186,6 +214,8 @@ public class MainActivity extends Activity {
         mainHandler.post(() -> {
             btnClean.setEnabled(false);
             btnRecheck.setEnabled(false);
+            btnRemoveSelf.setVisibility(View.GONE);
+            progressGroup.setVisibility(View.VISIBLE);
             footer.setText("");
             log.setText("");
         });
@@ -269,6 +299,7 @@ public class MainActivity extends Activity {
             mainHandler.post(() -> {
                 footer.setText("Reboot the headset afterward to fully clear any in-memory root state.");
                 btnRecheck.setEnabled(true);
+                btnRemoveSelf.setVisibility(android.view.View.VISIBLE);
                 running = false;
                 checkRoot();
             });
