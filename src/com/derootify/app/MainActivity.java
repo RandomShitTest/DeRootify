@@ -53,12 +53,17 @@ public class MainActivity extends Activity {
         "me.weishu.kernelsu"
     };
 
-    // Everything deroot should offer to uninstall, including Tiramisu itself.
+    // Known root-exploit apps (not managers) - each gets a package to uninstall and,
+    // where known, an "open" shortcut on the setup row. Label is what the shortcut shows.
+    private static final String[] EXPLOIT_PKGS = { "tir.am.isu", "com.raspsu.app" };
+    private static final String[] EXPLOIT_LABELS = { "Tiramisu", "RASPSU" };
+
+    // Everything deroot should offer to uninstall, including the exploit apps themselves.
     private static final String[] KNOWN_ROOT_PKGS;
     static {
-        KNOWN_ROOT_PKGS = new String[ROOT_MANAGER_APPS.length + 1];
+        KNOWN_ROOT_PKGS = new String[ROOT_MANAGER_APPS.length + EXPLOIT_PKGS.length];
         System.arraycopy(ROOT_MANAGER_APPS, 0, KNOWN_ROOT_PKGS, 0, ROOT_MANAGER_APPS.length);
-        KNOWN_ROOT_PKGS[ROOT_MANAGER_APPS.length] = "tir.am.isu";
+        System.arraycopy(EXPLOIT_PKGS, 0, KNOWN_ROOT_PKGS, ROOT_MANAGER_APPS.length, EXPLOIT_PKGS.length);
     }
 
     private static final String[] TMP_LEFTOVERS = {
@@ -71,7 +76,9 @@ public class MainActivity extends Activity {
         "/data/local/tmp/mochi.log",
         "/data/local/tmp/q2.log",
         "/data/local/tmp/q2root.log",
-        "/data/local/tmp/frida-server"
+        "/data/local/tmp/frida-server",
+        "/data/local/tmp/.raspsu",
+        "/data/local/tmp/.rh"
     };
 
     // Fallback su binary locations, tried if the bare "su" command isn't resolvable
@@ -119,7 +126,7 @@ public class MainActivity extends Activity {
             toggleDetails.setText(detailsShown ? "HIDE DETAILS \u25B4" : "SHOW DETAILS \u25BE");
         });
 
-        setUpTiramisuShortcut();
+        setUpExploitShortcut();
         checkRoot();
         checkForUpdate();
     }
@@ -158,15 +165,18 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** Shows a shortcut to launch Tiramisu directly, if it's installed. */
-    private void setUpTiramisuShortcut() {
-        Intent launch = getPackageManager().getLaunchIntentForPackage("tir.am.isu");
-        if (launch != null) {
-            btnOpenTiramisu.setVisibility(android.view.View.VISIBLE);
-            btnOpenTiramisu.setOnClickListener(v -> startActivity(launch));
-        } else {
-            btnOpenTiramisu.setVisibility(android.view.View.GONE);
+    /** Shows a shortcut to launch whichever known exploit app (Tiramisu, RASPSU, ...) is installed. */
+    private void setUpExploitShortcut() {
+        for (int i = 0; i < EXPLOIT_PKGS.length; i++) {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(EXPLOIT_PKGS[i]);
+            if (launch != null) {
+                btnOpenTiramisu.setText(EXPLOIT_LABELS[i].toUpperCase());
+                btnOpenTiramisu.setVisibility(android.view.View.VISIBLE);
+                btnOpenTiramisu.setOnClickListener(v -> startActivity(launch));
+                return;
+            }
         }
+        btnOpenTiramisu.setVisibility(android.view.View.GONE);
     }
 
     private void checkRoot() {
@@ -216,7 +226,7 @@ public class MainActivity extends Activity {
                         if (launch != null) startActivity(launch);
                     });
                 } else {
-                    rootStatus.setText("NOT ROOTED  \u2014  root with Tiramisu first, then recheck");
+                    rootStatus.setText("NOT ROOTED  \u2014  root with Tiramisu or RASPSU first, then recheck");
                     rootStatus.setBackgroundColor(0xFF3D211F);
                     rootStatus.setTextColor(0xFFE57373);
                     btnClean.setEnabled(false);
