@@ -16,6 +16,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -47,6 +48,7 @@ public class MainActivity extends Activity {
     private boolean forcedNoRoot = false;
     private String selectedHeadset = null;
     private String selectedTool = null;
+    private int accentTapCount = 0;
 
     // Root managers that have their own "grant superuser to this app" screen.
     // Tiramisu itself is NOT one of these - it's the exploit app, not the su granter.
@@ -148,6 +150,13 @@ public class MainActivity extends Activity {
         btnQuest2.setOnClickListener(v -> onHeadsetSelected("Quest 2"));
         btnQuest3.setOnClickListener(v -> onHeadsetSelected("Quest 3"));
         btnQuest3s.setOnClickListener(v -> onHeadsetSelected("Quest 3S"));
+        findViewById(R.id.accentBar).setOnClickListener(v -> {
+            accentTapCount++;
+            if (accentTapCount >= 7) {
+                accentTapCount = 0;
+                Toast.makeText(this, "DeRootify - by RandomShitTest", Toast.LENGTH_LONG).show();
+            }
+        });
         toggleDetails.setOnClickListener(v -> {
             detailsShown = !detailsShown;
             log.setVisibility(detailsShown ? View.VISIBLE : View.GONE);
