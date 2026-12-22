@@ -163,12 +163,28 @@ public class MainActivity extends Activity {
 
     private void startOnboarding() {
         String detected = detectHeadset();
+        headsetGroup.setVisibility(View.VISIBLE);
         if (detected != null) {
-            selectedHeadset = detected;
-            showToolPicker();
+            rootStatus.setText("Looks like " + detected + "  \u2014  tap to confirm, or pick the right one");
+            highlightDetectedHeadset(detected);
         } else {
             rootStatus.setText("Couldn't detect your headset  \u2014  select your model to continue");
-            headsetGroup.setVisibility(View.VISIBLE);
+        }
+    }
+
+    /** Outlines whichever headset button matches the auto-detected guess, if any. */
+    private void highlightDetectedHeadset(String label) {
+        Button match;
+        switch (label) {
+            case "Quest 2": match = btnQuest2; break;
+            case "Quest 3": match = btnQuest3; break;
+            case "Quest 3S": match = btnQuest3s; break;
+            default: match = null;
+        }
+        if (match != null) {
+            match.setBackgroundTintList(null);
+            match.setBackgroundResource(R.drawable.btn_detected_outline);
+            match.setTextColor(0xFFD9720A);
         }
     }
 
