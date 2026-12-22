@@ -17,6 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -33,7 +34,7 @@ public class MainActivity extends Activity {
     private static final int REQ_STORAGE = 1001;
     private static final int STEP_DELAY_MS = 650;
 
-    private TextView rootStatus, statusLine, log, footer, toggleDetails, updateBanner;
+    private TextView rootStatus, statusLine, log, footer, toggleDetails, updateBanner, buildInfo;
     private ProgressBar progress;
     private Button btnClean, btnRecheck, btnOpenManager, btnOpenTiramisu, btnRemoveSelf, btnTryWithoutRoot;
     private Button btnQuest2, btnQuest3, btnQuest3s;
@@ -101,6 +102,10 @@ public class MainActivity extends Activity {
     };
 
     private static final String GITHUB_REPO = "RandomShitTest/DeRootify";
+    // Bump these when cutting a build from a different branch/release, so screenshots
+    // self-identify and the update check only compares against that same branch's releases.
+    private static final String BUILD_BRANCH = "combined/raspsu-and-picker";
+    private static final String BUILD_TAG = "v1.0.3-beta1";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -127,6 +132,8 @@ public class MainActivity extends Activity {
         toolGroup = (LinearLayout) findViewById(R.id.toolGroup);
         toggleDetails = (TextView) findViewById(R.id.toggleDetails);
         updateBanner = (TextView) findViewById(R.id.updateBanner);
+        buildInfo = (TextView) findViewById(R.id.buildInfo);
+        buildInfo.setText(BUILD_BRANCH + "  \u00b7  " + BUILD_TAG);
 
         btnClean.setOnClickListener(v -> ensurePermissionThenClean());
         btnRecheck.setOnClickListener(v -> checkRoot());
@@ -234,38 +241,68 @@ public class MainActivity extends Activity {
         return Math.round(dp * getResources().getDisplayMetrics().density);
     }
 
-    /** Looks up the latest GitHub release and shows a banner if it's newer than this build. */
+    /**
+     * Looks up GitHub releases and shows a banner if a newer one exists for this exact build's
+     * branch. A "main" build only ever compares against the latest stable release; a branch
+     * build (beta/test) only compares against releases tagged against that same branch, so
+     * beta testers aren't told to "update" to a differently-scoped stable release or vice versa.
+     */
     private void checkForUpdate() {
         new Thread(() -> {
             try {
-                String currentVersion = getPackageManager()
-                        .getPackageInfo(getPackageName(), 0).versionName;
-                URL url = new URL("https://api.github.com/repos/" + GITHUB_REPO + "/releases/latest");
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestProperty("User-Agent", "DeRootify-App");
-                conn.setConnectTimeout(5000);
-                conn.setReadTimeout(5000);
-                if (conn.getResponseCode() != 200) return;
-                BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) sb.append(line);
-                conn.disconnect();
+                String json = "main".equals(BUILD_BRANCH)
+                        ? httpGet("https://api.github.com/repos/" + GITHUB_REPO + "/releases/latest")
+                        : null;
+                String latestTag;
+                String releaseUrl;
+                if (json != null) {
+                    JSONObject obj = new JSONObject(json);
+                    latestTag = obj.optString("tag_name", "");
+                    releaseUrl = obj.optString("html_url", "https://github.com/" + GITHUB_REPO + "/releases/latest");
+                } else if (!"main".equals(BUILD_BRANCH)) {
+                    String listJson = httpGet("https://api.github.com/repos/" + GITHUB_REPO + "/releases");
+                    JSONArray releases = new JSONArray(listJson);
+                    latestTag = "";
+                    releaseUrl = "";
+                    for (int i = 0; i < releases.length(); i++) {
+                        JSONObject r = releases.getJSONObject(i);
+                        if (BUILD_BRANCH.equals(r.optString("target_commitish", ""))) {
+                            latestTag = r.optString("tag_name", "");
+                            releaseUrl = r.optString("html_url", "");
+                            break; // releases are returned newest-first
+                        }
+                    }
+                } else {
+                    return;
+                }
 
-                String tag = new JSONObject(sb.toString()).optString("tag_name", "");
-                String latest = tag.startsWith("v") ? tag.substring(1) : tag;
-                if (!latest.isEmpty() && !latest.equals(currentVersion)) {
+                final String finalUrl = releaseUrl;
+                final String finalTag = latestTag;
+                if (!latestTag.isEmpty() && !latestTag.equals(BUILD_TAG)) {
                     mainHandler.post(() -> {
-                        updateBanner.setText("Update available: v" + latest + " (you have v" + currentVersion + ") - tap to download");
+                        updateBanner.setText("Update available: " + finalTag + " (you have " + BUILD_TAG + ") - tap to download");
                         updateBanner.setVisibility(View.VISIBLE);
-                        updateBanner.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW,
-                                Uri.parse("https://github.com/" + GITHUB_REPO + "/releases/latest"))));
+                        updateBanner.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(finalUrl))));
                     });
                 }
             } catch (Exception e) {
                 // No internet, rate-limited, or malformed response - fail silently, no banner.
             }
         }).start();
+    }
+
+    private String httpGet(String urlStr) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+        conn.setRequestProperty("User-Agent", "DeRootify-App");
+        conn.setConnectTimeout(5000);
+        conn.setReadTimeout(5000);
+        if (conn.getResponseCode() != 200) return null;
+        BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+        StringBuilder sb = new StringBuilder();
+        String line;
+        while ((line = reader.readLine()) != null) sb.append(line);
+        conn.disconnect();
+        return sb.toString();
     }
 
     /** Shows a shortcut to launch whichever known exploit app (Tiramisu, RASPSU, ...) is installed. */

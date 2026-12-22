@@ -264,5 +264,15 @@
         android:visibility="gone"
         android:text="REMOVE DEROOTIFY TOO" />
 
+    <TextView
+        android:id="@+id/buildInfo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:gravity="center"
+        android:textColor="#3A4247"
+        android:textSize="10sp"
+        android:text="" />
+
 </LinearLayout>
 </ScrollView>
