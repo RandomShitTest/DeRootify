@@ -36,9 +36,10 @@ public class MainActivity extends Activity {
 
     private TextView rootStatus, statusLine, log, footer, toggleDetails, updateBanner, buildInfo, selectionSummary;
     private ProgressBar progress;
-    private Button btnClean, btnRecheck, btnOpenManager, btnOpenTiramisu, btnRemoveSelf, btnTryWithoutRoot;
-    private Button btnQuest2, btnQuest3, btnQuest3s;
+    private Button btnClean, btnRecheck, btnSecondary, btnRemoveSelf, btnTryWithoutRoot;
+    private Button btnConfirmHeadset, btnConfirmTool;
     private LinearLayout setupGroup, progressGroup, headsetGroup, toolGroup;
+    private LinearLayout cellQuest2, cellQuest3, cellQuest3s, cellQuestPro;
     private Handler mainHandler = new Handler(Looper.getMainLooper());
     private StringBuilder logBuf = new StringBuilder();
     private boolean isRooted = false;
@@ -47,11 +48,12 @@ public class MainActivity extends Activity {
     private boolean forcedNoRoot = false;
     private String selectedHeadset = null;
     private String selectedTool = null;
-    private int accentTapCount = 0;
+    private String pendingHeadset = null;
+    private String pendingTool = null;
+    private int logoTapCount = 0;
     private boolean updateCheckedOnce = false;
 
     // Root managers that have their own "grant superuser to this app" screen.
-    // Tiramisu itself is NOT one of these - it's the exploit app, not the su granter.
     private static final String[] ROOT_MANAGER_APPS = {
         "com.sukisu.nova",
         "com.topjohnwu.magisk",
@@ -64,7 +66,7 @@ public class MainActivity extends Activity {
     };
 
     // Known root-exploit apps (not managers) - each gets a package to uninstall and,
-    // where known, an "open" shortcut on the setup row. Label is what the shortcut shows.
+    // where known, an "open" shortcut in the status screen.
     private static final String[] EXPLOIT_PKGS = { "tir.am.isu", "com.raspsu.app", "com.lumi.singularity" };
     private static final String[] EXPLOIT_LABELS = { "Tiramisu", "RASPSU", "Singularity" };
 
@@ -139,10 +141,8 @@ public class MainActivity extends Activity {
     };
 
     private static final String GITHUB_REPO = "RandomShitTest/DeRootify";
-    // Bump these when cutting a build from a different branch/release, so screenshots
-    // self-identify and the update check only compares against that same branch's releases.
-    private static final String BUILD_BRANCH = "combined/raspsu-and-picker";
-    private static final String BUILD_TAG = "v1.0.3-beta1";
+    private static final String BUILD_BRANCH = "feat/sleek-ui-redesign";
+    private static final String BUILD_TAG = "v1.0.4-beta1";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -156,13 +156,15 @@ public class MainActivity extends Activity {
         progress = (ProgressBar) findViewById(R.id.progress);
         btnClean = (Button) findViewById(R.id.btnClean);
         btnRecheck = (Button) findViewById(R.id.btnRecheck);
-        btnOpenManager = (Button) findViewById(R.id.btnOpenManager);
-        btnOpenTiramisu = (Button) findViewById(R.id.btnOpenTiramisu);
+        btnSecondary = (Button) findViewById(R.id.btnSecondary);
         btnRemoveSelf = (Button) findViewById(R.id.btnRemoveSelf);
         btnTryWithoutRoot = (Button) findViewById(R.id.btnTryWithoutRoot);
-        btnQuest2 = (Button) findViewById(R.id.btnQuest2);
-        btnQuest3 = (Button) findViewById(R.id.btnQuest3);
-        btnQuest3s = (Button) findViewById(R.id.btnQuest3s);
+        btnConfirmHeadset = (Button) findViewById(R.id.btnConfirmHeadset);
+        btnConfirmTool = (Button) findViewById(R.id.btnConfirmTool);
+        cellQuest2 = (LinearLayout) findViewById(R.id.cellQuest2);
+        cellQuest3 = (LinearLayout) findViewById(R.id.cellQuest3);
+        cellQuest3s = (LinearLayout) findViewById(R.id.cellQuest3s);
+        cellQuestPro = (LinearLayout) findViewById(R.id.cellQuestPro);
         setupGroup = (LinearLayout) findViewById(R.id.setupGroup);
         progressGroup = (LinearLayout) findViewById(R.id.progressGroup);
         headsetGroup = (LinearLayout) findViewById(R.id.headsetGroup);
@@ -176,7 +178,7 @@ public class MainActivity extends Activity {
             if (!running) showToolPicker();
         });
 
-        btnClean.setOnClickListener(v -> ensurePermissionThenClean());
+        btnClean.setOnClickListener(v -> onDeRootNowClicked());
         btnRecheck.setOnClickListener(v -> checkRoot());
         btnRemoveSelf.setOnClickListener(v -> new Thread(() -> {
             deleteDownloadedApk();
@@ -186,20 +188,23 @@ public class MainActivity extends Activity {
             forcedNoRoot = true;
             ensurePermissionThenClean();
         });
-        btnQuest2.setOnClickListener(v -> onHeadsetSelected("Quest 2"));
-        btnQuest3.setOnClickListener(v -> onHeadsetSelected("Quest 3"));
-        btnQuest3s.setOnClickListener(v -> onHeadsetSelected("Quest 3S"));
-        findViewById(R.id.accentBar).setOnClickListener(v -> {
-            accentTapCount++;
-            if (accentTapCount >= 7) {
-                accentTapCount = 0;
+        cellQuest2.setOnClickListener(v -> onHeadsetCellTapped("Quest 2"));
+        cellQuest3.setOnClickListener(v -> onHeadsetCellTapped("Quest 3"));
+        cellQuest3s.setOnClickListener(v -> onHeadsetCellTapped("Quest 3S"));
+        cellQuestPro.setOnClickListener(v -> onHeadsetCellTapped("Quest Pro"));
+        btnConfirmHeadset.setOnClickListener(v -> onHeadsetConfirmed());
+        btnConfirmTool.setOnClickListener(v -> onToolConfirmed());
+        findViewById(R.id.imgLogo).setOnClickListener(v -> {
+            logoTapCount++;
+            if (logoTapCount >= 7) {
+                logoTapCount = 0;
                 Toast.makeText(this, "DeRootify - by RandomShitTest", Toast.LENGTH_LONG).show();
             }
         });
         toggleDetails.setOnClickListener(v -> {
             detailsShown = !detailsShown;
             log.setVisibility(detailsShown ? View.VISIBLE : View.GONE);
-            toggleDetails.setText(detailsShown ? "HIDE DETAILS \u25B4" : "SHOW DETAILS \u25BE");
+            toggleDetails.setText(detailsShown ? "Hide details \u25B4" : "Show details \u25BE");
         });
 
         startOnboarding();
@@ -221,90 +226,135 @@ public class MainActivity extends Activity {
     private void startOnboarding() {
         String detected = detectHeadset();
         headsetGroup.setVisibility(View.VISIBLE);
-        if (detected != null) {
-            rootStatus.setText("Looks like " + detected + "  \u2014  tap to confirm, or pick the right one");
-            highlightDetectedHeadset(detected);
-        } else {
-            rootStatus.setText("Couldn't detect your headset  \u2014  select your model to continue");
-        }
+        rootStatus.setText("Select your headset");
+        pendingHeadset = detected;
+        highlightHeadsetCell(detected);
     }
 
-    /** Outlines whichever headset button matches the auto-detected guess, if any. */
-    private void highlightDetectedHeadset(String label) {
-        Button match;
+    private LinearLayout cellFor(String label) {
         switch (label) {
-            case "Quest 2": match = btnQuest2; break;
-            case "Quest 3": match = btnQuest3; break;
-            case "Quest 3S": match = btnQuest3s; break;
-            default: match = null;
-        }
-        if (match != null) {
-            match.setBackgroundTintList(null);
-            match.setBackgroundResource(R.drawable.btn_detected_outline);
-            match.setTextColor(0xFFD9720A);
+            case "Quest 2": return cellQuest2;
+            case "Quest 3": return cellQuest3;
+            case "Quest 3S": return cellQuest3s;
+            case "Quest Pro": return cellQuestPro;
+            default: return null;
         }
     }
 
-    private void onHeadsetSelected(String label) {
-        selectedHeadset = label;
+    private void highlightHeadsetCell(String label) {
+        cellQuest2.setBackgroundResource(R.drawable.card_outline_gray);
+        cellQuest3.setBackgroundResource(R.drawable.card_outline_gray);
+        cellQuest3s.setBackgroundResource(R.drawable.card_outline_gray);
+        cellQuestPro.setBackgroundResource(R.drawable.card_outline_gray);
+        LinearLayout match = cellFor(label);
+        if (match != null) match.setBackgroundResource(R.drawable.card_outline_orange);
+    }
+
+    private void onHeadsetCellTapped(String label) {
+        pendingHeadset = label;
+        highlightHeadsetCell(label);
+    }
+
+    private void onHeadsetConfirmed() {
+        if (pendingHeadset == null) return;
+        selectedHeadset = pendingHeadset;
         headsetGroup.setVisibility(View.GONE);
         showToolPicker();
     }
 
     private void showToolPicker() {
-        if (toolGroup.getChildCount() == 0) buildToolButtons();
-        rootStatus.setText("Which root tool are you using?");
+        if (toolGroup.getChildCount() == 0) buildToolCards();
+        rootStatus.setText("Select the tool\nyou used to root with");
         toolGroup.setVisibility(View.VISIBLE);
+        btnConfirmTool.setVisibility(View.VISIBLE);
+        highlightToolCard(pendingTool != null ? pendingTool : selectedTool);
     }
 
-    /** Builds one button per known root tool so adding more later is just a data change. */
-    private void buildToolButtons() {
+    /** Builds one card per known root tool, 2 per row, so adding more later is just a data change. */
+    private void buildToolCards() {
         toolGroup.removeAllViews();
-        int dp48 = dpToPx(48);
-        int dp4 = dpToPx(4);
+        LinearLayout row = null;
         for (int i = 0; i < EXPLOIT_LABELS.length; i++) {
+            if (i % 2 == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                if (i > 0) rowLp.topMargin = dpToPx(10);
+                row.setLayoutParams(rowLp);
+                toolGroup.addView(row);
+            }
             final String label = EXPLOIT_LABELS[i];
-            Button b = new Button(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp48, 1f);
-            if (i > 0) lp.setMarginStart(dp4);
-            if (i < EXPLOIT_LABELS.length - 1) lp.setMarginEnd(dp4);
-            b.setLayoutParams(lp);
-            b.setBackgroundResource(R.drawable.btn_secondary);
-            b.setTextColor(0xFFD9720A);
-            b.setTextSize(13);
-            b.setAllCaps(true);
-            b.setText(label);
-            b.setOnClickListener(v -> onToolSelected(label));
-            toolGroup.addView(b);
+            TextView card = new TextView(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dpToPx(52), 1f);
+            if (i % 2 == 0) lp.setMarginEnd(dpToPx(5));
+            else lp.setMarginStart(dpToPx(5));
+            card.setLayoutParams(lp);
+            card.setGravity(android.view.Gravity.CENTER);
+            card.setBackgroundResource(R.drawable.card_outline_gray);
+            card.setTextColor(0xFFFFFFFF);
+            card.setTextSize(14);
+            card.setTypeface(null, android.graphics.Typeface.BOLD);
+            card.setTag(label);
+            card.setText(label);
+            card.setOnClickListener(v -> onToolCardTapped(label));
+            row.addView(card);
         }
     }
 
-    private void onToolSelected(String label) {
-        selectedTool = label;
+    private void highlightToolCard(String label) {
+        for (int i = 0; i < toolGroup.getChildCount(); i++) {
+            LinearLayout row = (LinearLayout) toolGroup.getChildAt(i);
+            for (int j = 0; j < row.getChildCount(); j++) {
+                TextView card = (TextView) row.getChildAt(j);
+                boolean match = card.getTag() != null && card.getTag().equals(label);
+                card.setBackgroundResource(match ? R.drawable.card_outline_orange : R.drawable.card_outline_gray);
+            }
+        }
+    }
+
+    private void onToolCardTapped(String label) {
+        pendingTool = label;
+        highlightToolCard(label);
+    }
+
+    private void onToolConfirmed() {
+        if (pendingTool == null) return;
+        selectedTool = pendingTool;
         toolGroup.setVisibility(View.GONE);
-        selectionSummary.setText((selectedHeadset != null ? selectedHeadset + "  \u00b7  " : "")
-                + selectedTool + "   (change tool)");
+        btnConfirmTool.setVisibility(View.GONE);
+        selectionSummary.setText(selectedHeadset + "  \u00b7  " + selectedTool + "   (change tool)");
         selectionSummary.setVisibility(View.VISIBLE);
-        setUpExploitShortcut();
         checkRoot();
         if (!updateCheckedOnce) {
             updateCheckedOnce = true;
             checkForUpdate();
         }
-        if ("RASPSU".equals(label)) {
-            checkSukiSuInstalled();
-        }
     }
 
-    /** RASPSU is supposed to install SukiSU Nova as its manager - sanity-check that it did. */
-    private void checkSukiSuInstalled() {
-        try {
-            getPackageManager().getApplicationInfo("com.sukisu.nova", 0);
-        } catch (PackageManager.NameNotFoundException e) {
-            Toast.makeText(this,
-                    "SukiSU Nova not found yet - give RASPSU a moment to finish installing it, then recheck root",
-                    Toast.LENGTH_LONG).show();
+    /** Which manager package(s) each tool is expected to install, and the human label for it. */
+    private String[] expectedManagersFor(String tool) {
+        if ("Singularity".equals(tool)) {
+            return new String[]{"com.singularity.magisk", "com.topjohnwu.magisk"};
         }
+        return new String[]{"com.sukisu.nova"};
+    }
+
+    private String managerLabelFor(String tool) {
+        return "Singularity".equals(tool) ? "Magisk" : "SukiSU";
+    }
+
+    private boolean anyInstalled(String[] pkgs) {
+        PackageManager pm = getPackageManager();
+        for (String pkg : pkgs) {
+            try {
+                pm.getApplicationInfo(pkg, 0);
+                return true;
+            } catch (PackageManager.NameNotFoundException e) {
+                // not installed, keep looking
+            }
+        }
+        return false;
     }
 
     private int dpToPx(int dp) {
@@ -375,29 +425,27 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
-    /** Shows a shortcut to launch whichever known exploit app (Tiramisu, RASPSU, ...) is installed. */
-    private void setUpExploitShortcut() {
+    private Intent exploitLaunchIntent() {
         for (int i = 0; i < EXPLOIT_PKGS.length; i++) {
-            Intent launch = getPackageManager().getLaunchIntentForPackage(EXPLOIT_PKGS[i]);
-            if (launch != null) {
-                btnOpenTiramisu.setText(EXPLOIT_LABELS[i].toUpperCase());
-                btnOpenTiramisu.setVisibility(android.view.View.VISIBLE);
-                btnOpenTiramisu.setOnClickListener(v -> startActivity(launch));
-                return;
+            if (EXPLOIT_LABELS[i].equals(selectedTool)) {
+                return getPackageManager().getLaunchIntentForPackage(EXPLOIT_PKGS[i]);
             }
         }
-        btnOpenTiramisu.setVisibility(android.view.View.GONE);
+        return null;
     }
 
     private void checkRoot() {
         if (running) return;
         rootStatus.setText("Checking root status...");
-        btnOpenManager.setVisibility(android.view.View.GONE);
-        btnTryWithoutRoot.setVisibility(android.view.View.GONE);
+        rootStatus.setTextColor(0xFFFFFFFF);
+        setupGroup.setVisibility(View.GONE);
+        btnSecondary.setVisibility(View.GONE);
+        btnTryWithoutRoot.setVisibility(View.GONE);
         new Thread(() -> {
             boolean rooted = tryRunAsRoot("id");
-            // If not rooted yet, see whether a root manager is installed but just hasn't
-            // granted this app superuser access - if so, offer a direct shortcut to it.
+            String[] expectedManagers = expectedManagersFor(selectedTool);
+            boolean managerPresent = anyInstalled(expectedManagers);
+
             String managerPkg = null;
             String managerLabel = null;
             if (!rooted) {
@@ -415,37 +463,73 @@ public class MainActivity extends Activity {
             }
             final String foundPkg = managerPkg;
             final String foundLabel = managerLabel;
+            final boolean managerFound = managerPresent;
+
             mainHandler.post(() -> {
                 isRooted = rooted;
-                if (isRooted) {
-                    rootStatus.setText("ROOTED  \u2014  ready to deroot");
-                    rootStatus.setBackgroundColor(0xFF1F3D24);
+                if (isRooted && managerFound) {
+                    // State A: ready to deroot
+                    rootStatus.setText("Rooted \u2014 ready to deroot");
                     rootStatus.setTextColor(0xFF66BB6A);
-                    btnClean.setEnabled(true);
-                    btnOpenManager.setVisibility(android.view.View.GONE);
                     setupGroup.setVisibility(View.GONE);
-                } else if (foundPkg != null) {
-                    rootStatus.setText(foundLabel + " found, but hasn't granted access yet");
-                    rootStatus.setBackgroundColor(0xFF3D211F);
-                    rootStatus.setTextColor(0xFFE57373);
-                    btnClean.setEnabled(false);
+                    setCleanEnabled(true);
+                } else if (isRooted) {
+                    // State B: device/app root works, but the expected manager isn't there
+                    String label = managerLabelFor(selectedTool);
+                    rootStatus.setText("Rooted but " + label + " has not been installed. Restart your headset");
+                    rootStatus.setTextColor(0xFFDE7170);
                     setupGroup.setVisibility(View.VISIBLE);
-                    btnOpenManager.setText(foundLabel.toUpperCase());
-                    btnOpenManager.setVisibility(android.view.View.VISIBLE);
-                    btnOpenManager.setOnClickListener(v -> {
-                        Intent launch = getPackageManager().getLaunchIntentForPackage(foundPkg);
+                    btnSecondary.setText("Restart headset");
+                    btnSecondary.setVisibility(View.VISIBLE);
+                    btnSecondary.setOnClickListener(v -> new Thread(() -> tryRunAsRoot("reboot")).start());
+                    setCleanEnabled(true);
+                } else if (foundPkg != null) {
+                    // State C: a manager is installed, but hasn't granted this app superuser
+                    rootStatus.setText("Rooted but superuser has not been granted!\nOpen " + foundLabel + " and grant DeRootify superuser");
+                    rootStatus.setTextColor(0xFFDE7170);
+                    setupGroup.setVisibility(View.VISIBLE);
+                    btnSecondary.setText("Open " + foundLabel);
+                    btnSecondary.setVisibility(View.VISIBLE);
+                    final String launchPkg = foundPkg;
+                    btnSecondary.setOnClickListener(v -> {
+                        Intent launch = getPackageManager().getLaunchIntentForPackage(launchPkg);
                         if (launch != null) startActivity(launch);
                     });
-                    btnTryWithoutRoot.setVisibility(android.view.View.VISIBLE);
+                    btnTryWithoutRoot.setVisibility(View.VISIBLE);
+                    setCleanEnabled(true);
                 } else {
-                    rootStatus.setText("NOT ROOTED  \u2014  root with Tiramisu or RASPSU first, then recheck");
-                    rootStatus.setBackgroundColor(0xFF3D211F);
-                    rootStatus.setTextColor(0xFFE57373);
-                    btnClean.setEnabled(false);
+                    // State D: nothing rooted, no manager found at all
+                    rootStatus.setText("Not rooted!\nRoot with " + selectedTool + " first then recheck.");
+                    rootStatus.setTextColor(0xFFDE7170);
                     setupGroup.setVisibility(View.VISIBLE);
+                    btnSecondary.setText("Open " + selectedTool);
+                    btnSecondary.setVisibility(View.VISIBLE);
+                    btnSecondary.setOnClickListener(v -> {
+                        Intent launch = exploitLaunchIntent();
+                        if (launch != null) startActivity(launch);
+                    });
+                    setCleanEnabled(false);
                 }
             });
         }).start();
+    }
+
+    /** Toggles DeRoot Now's enabled look. "Enabled" here can mean a real root path (State A/B)
+     *  or just that a forced no-root attempt is available (State C) - both look the same. */
+    private void setCleanEnabled(boolean enabled) {
+        btnClean.setEnabled(enabled);
+        btnClean.setBackgroundResource(enabled ? R.drawable.card_ghost_confirm : R.drawable.card_outline_disabled);
+        btnClean.setTextColor(enabled ? 0xFFFFFFFF : 0xFF565656);
+    }
+
+    private void onDeRootNowClicked() {
+        if (isRooted) {
+            ensurePermissionThenClean();
+        } else {
+            // State C look-enabled path: same action as the small "attempt without" button.
+            forcedNoRoot = true;
+            ensurePermissionThenClean();
+        }
     }
 
     private void ensurePermissionThenClean() {
@@ -496,7 +580,7 @@ public class MainActivity extends Activity {
         running = true;
         logBuf = new StringBuilder();
         mainHandler.post(() -> {
-            btnClean.setEnabled(false);
+            setCleanEnabled(false);
             btnRecheck.setEnabled(false);
             btnRemoveSelf.setVisibility(View.GONE);
             progressGroup.setVisibility(View.VISIBLE);
