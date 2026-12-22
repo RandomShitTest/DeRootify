@@ -34,7 +34,8 @@ public class MainActivity extends Activity {
     private static final int REQ_STORAGE = 1001;
     private static final int STEP_DELAY_MS = 650;
 
-    private TextView rootStatus, statusLine, log, footer, toggleDetails, updateBanner, buildInfo, selectionSummary;
+    private TextView rootStatus, statusLine, log, footer, toggleDetails, updateBanner, buildInfo;
+    private TextView txtChangeHeadset, txtChangeTool;
     private ProgressBar progress;
     private Button btnClean, btnRecheck, btnSecondary, btnRemoveSelf, btnTryWithoutRoot;
     private Button btnConfirmHeadset, btnConfirmTool;
@@ -44,6 +45,7 @@ public class MainActivity extends Activity {
     private StringBuilder logBuf = new StringBuilder();
     private boolean isRooted = false;
     private boolean running = false;
+    private boolean hasRunOnce = false;
     private boolean detailsShown = false;
     private boolean forcedNoRoot = false;
     private String selectedHeadset = null;
@@ -142,7 +144,7 @@ public class MainActivity extends Activity {
 
     private static final String GITHUB_REPO = "RandomShitTest/DeRootify";
     private static final String BUILD_BRANCH = "feat/sleek-ui-redesign";
-    private static final String BUILD_TAG = "v1.0.4-beta1";
+    private static final String BUILD_TAG = "v1.0.6-beta1";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -173,8 +175,12 @@ public class MainActivity extends Activity {
         updateBanner = (TextView) findViewById(R.id.updateBanner);
         buildInfo = (TextView) findViewById(R.id.buildInfo);
         buildInfo.setText(BUILD_BRANCH + "  \u00b7  " + BUILD_TAG);
-        selectionSummary = (TextView) findViewById(R.id.selectionSummary);
-        selectionSummary.setOnClickListener(v -> {
+        txtChangeHeadset = (TextView) findViewById(R.id.txtChangeHeadset);
+        txtChangeTool = (TextView) findViewById(R.id.txtChangeTool);
+        txtChangeHeadset.setOnClickListener(v -> {
+            if (!running) reopenHeadsetPicker();
+        });
+        txtChangeTool.setOnClickListener(v -> {
             if (!running) showToolPicker();
         });
 
@@ -198,7 +204,7 @@ public class MainActivity extends Activity {
             logoTapCount++;
             if (logoTapCount >= 7) {
                 logoTapCount = 0;
-                Toast.makeText(this, "DeRootify - by RandomShitTest", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "DeRootify, by RandomShitTest", Toast.LENGTH_LONG).show();
             }
         });
         toggleDetails.setOnClickListener(v -> {
@@ -226,9 +232,22 @@ public class MainActivity extends Activity {
     private void startOnboarding() {
         String detected = detectHeadset();
         headsetGroup.setVisibility(View.VISIBLE);
+        btnConfirmTool.setVisibility(View.GONE);
         rootStatus.setText("Select your headset");
         pendingHeadset = detected;
         highlightHeadsetCell(detected);
+    }
+
+    private void reopenHeadsetPicker() {
+        toolGroup.setVisibility(View.GONE);
+        btnConfirmTool.setVisibility(View.GONE);
+        setupGroup.setVisibility(View.GONE);
+        btnClean.setVisibility(View.GONE);
+        pendingHeadset = selectedHeadset;
+        headsetGroup.setVisibility(View.VISIBLE);
+        rootStatus.setText("Select your headset");
+        rootStatus.setTextColor(0xFFFFFFFF);
+        highlightHeadsetCell(pendingHeadset);
     }
 
     private LinearLayout cellFor(String label) {
@@ -258,16 +277,22 @@ public class MainActivity extends Activity {
     private void onHeadsetConfirmed() {
         if (pendingHeadset == null) return;
         selectedHeadset = pendingHeadset;
+        txtChangeHeadset.setText(selectedHeadset + " (change)");
+        txtChangeHeadset.setVisibility(View.VISIBLE);
         headsetGroup.setVisibility(View.GONE);
         showToolPicker();
     }
 
     private void showToolPicker() {
+        setupGroup.setVisibility(View.GONE);
+        btnClean.setVisibility(View.GONE);
         if (toolGroup.getChildCount() == 0) buildToolCards();
         rootStatus.setText("Select the tool\nyou used to root with");
+        rootStatus.setTextColor(0xFFFFFFFF);
+        pendingTool = selectedTool;
         toolGroup.setVisibility(View.VISIBLE);
         btnConfirmTool.setVisibility(View.VISIBLE);
-        highlightToolCard(pendingTool != null ? pendingTool : selectedTool);
+        highlightToolCard(pendingTool);
     }
 
     /** Builds one card per known root tool, 2 per row, so adding more later is just a data change. */
@@ -321,10 +346,10 @@ public class MainActivity extends Activity {
     private void onToolConfirmed() {
         if (pendingTool == null) return;
         selectedTool = pendingTool;
+        txtChangeTool.setText(selectedTool + " (change)");
+        txtChangeTool.setVisibility(View.VISIBLE);
         toolGroup.setVisibility(View.GONE);
         btnConfirmTool.setVisibility(View.GONE);
-        selectionSummary.setText(selectedHeadset + "  \u00b7  " + selectedTool + "   (change tool)");
-        selectionSummary.setVisibility(View.VISIBLE);
         checkRoot();
         if (!updateCheckedOnce) {
             updateCheckedOnce = true;
@@ -400,7 +425,7 @@ public class MainActivity extends Activity {
                 final String finalTag = latestTag;
                 if (!latestTag.isEmpty() && !latestTag.equals(BUILD_TAG)) {
                     mainHandler.post(() -> {
-                        updateBanner.setText("Update available: " + finalTag + " (you have " + BUILD_TAG + ") - tap to download");
+                        updateBanner.setText("Update available: " + finalTag + " (you have " + BUILD_TAG + "). Tap to download");
                         updateBanner.setVisibility(View.VISIBLE);
                         updateBanner.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(finalUrl))));
                     });
@@ -469,23 +494,23 @@ public class MainActivity extends Activity {
                 isRooted = rooted;
                 if (isRooted && managerFound) {
                     // State A: ready to deroot
-                    rootStatus.setText("Rooted \u2014 ready to deroot");
+                    rootStatus.setText("Rooted, ready to deroot");
                     rootStatus.setTextColor(0xFF66BB6A);
                     setupGroup.setVisibility(View.GONE);
-                    setCleanEnabled(true);
+                    setCleanVisible(true);
                 } else if (isRooted) {
-                    // State B: device/app root works, but the expected manager isn't there
+                    // State B: this app has real root, but the expected manager isn't there
                     String label = managerLabelFor(selectedTool);
-                    rootStatus.setText("Rooted but " + label + " has not been installed. Restart your headset");
+                    rootStatus.setText("Rooted, but " + label + " has not been installed. Restart your headset");
                     rootStatus.setTextColor(0xFFDE7170);
                     setupGroup.setVisibility(View.VISIBLE);
                     btnSecondary.setText("Restart headset");
                     btnSecondary.setVisibility(View.VISIBLE);
                     btnSecondary.setOnClickListener(v -> new Thread(() -> tryRunAsRoot("reboot")).start());
-                    setCleanEnabled(true);
+                    setCleanVisible(true);
                 } else if (foundPkg != null) {
                     // State C: a manager is installed, but hasn't granted this app superuser
-                    rootStatus.setText("Rooted but superuser has not been granted!\nOpen " + foundLabel + " and grant DeRootify superuser");
+                    rootStatus.setText("Rooted, but superuser has not been granted.\nOpen " + foundLabel + " and grant DeRootify superuser");
                     rootStatus.setTextColor(0xFFDE7170);
                     setupGroup.setVisibility(View.VISIBLE);
                     btnSecondary.setText("Open " + foundLabel);
@@ -496,10 +521,10 @@ public class MainActivity extends Activity {
                         if (launch != null) startActivity(launch);
                     });
                     btnTryWithoutRoot.setVisibility(View.VISIBLE);
-                    setCleanEnabled(true);
+                    setCleanVisible(true);
                 } else {
                     // State D: nothing rooted, no manager found at all
-                    rootStatus.setText("Not rooted!\nRoot with " + selectedTool + " first then recheck.");
+                    rootStatus.setText("Not rooted yet.\nOpen " + selectedTool + ", finish rooting, then recheck.");
                     rootStatus.setTextColor(0xFFDE7170);
                     setupGroup.setVisibility(View.VISIBLE);
                     btnSecondary.setText("Open " + selectedTool);
@@ -508,25 +533,24 @@ public class MainActivity extends Activity {
                         Intent launch = exploitLaunchIntent();
                         if (launch != null) startActivity(launch);
                     });
-                    setCleanEnabled(false);
+                    setCleanVisible(false);
                 }
             });
         }).start();
     }
 
-    /** Toggles DeRoot Now's enabled look. "Enabled" here can mean a real root path (State A/B)
-     *  or just that a forced no-root attempt is available (State C) - both look the same. */
-    private void setCleanEnabled(boolean enabled) {
-        btnClean.setEnabled(enabled);
-        btnClean.setBackgroundResource(enabled ? R.drawable.card_ghost_confirm : R.drawable.card_outline_disabled);
-        btnClean.setTextColor(enabled ? 0xFFFFFFFF : 0xFF565656);
+    /** DeRoot Now is hidden entirely unless a real deroot path is available: either this app
+     *  genuinely has root (states A and B) or a manager exists to attempt without it (state C). */
+    private void setCleanVisible(boolean visible) {
+        btnClean.setVisibility(visible ? View.VISIBLE : View.GONE);
+        btnClean.setEnabled(visible);
     }
 
     private void onDeRootNowClicked() {
         if (isRooted) {
             ensurePermissionThenClean();
         } else {
-            // State C look-enabled path: same action as the small "attempt without" button.
+            // Visible-but-not-truly-rooted path: same action as the small "attempt without" button.
             forcedNoRoot = true;
             ensurePermissionThenClean();
         }
@@ -578,12 +602,14 @@ public class MainActivity extends Activity {
     private void runCleanup() {
         if (running) return;
         running = true;
+        hasRunOnce = true;
         logBuf = new StringBuilder();
         mainHandler.post(() -> {
-            setCleanEnabled(false);
+            setCleanVisible(false);
             btnRecheck.setEnabled(false);
             btnRemoveSelf.setVisibility(View.GONE);
             progressGroup.setVisibility(View.VISIBLE);
+            toggleDetails.setVisibility(View.VISIBLE);
             footer.setText("");
             log.setText("");
         });
@@ -605,7 +631,7 @@ public class MainActivity extends Activity {
             updateProgress(15);
             sleep(STEP_DELAY_MS);
             if (forcedNoRoot) {
-                logLine("Skipped exploit-leftover cleanup - no root access");
+                logLine("Skipped exploit-leftover cleanup, no root access");
             } else {
                 // Some tools (Singularity) bind-mount files over system paths - deleting the
                 // source alone doesn't undo an active mount, so unmount those first.
@@ -615,7 +641,7 @@ public class MainActivity extends Activity {
                 if (suOk) {
                     logLine("Exploit leftovers removed (" + TMP_LEFTOVERS.length + " known paths)");
                 } else {
-                    logLine("Root access lost mid-run - exploit-leftover cleanup skipped");
+                    logLine("Root access lost mid-run, exploit-leftover cleanup skipped");
                 }
             }
             updateProgress(40);
@@ -628,7 +654,7 @@ public class MainActivity extends Activity {
             sleep(STEP_DELAY_MS);
 
             if (forcedNoRoot) {
-                logLine("Skipped root-manager app removal - no root access");
+                logLine("Skipped root-manager app removal, no root access");
             } else {
                 ArrayList<Integer> userIds = listUserIds();
                 ArrayList<String> removed = new ArrayList<>();
@@ -662,7 +688,7 @@ public class MainActivity extends Activity {
             boolean haveWrite = checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
                     == PackageManager.PERMISSION_GRANTED;
             if (!haveWrite) {
-                logLine("Storage permission not granted - Downloads cleanup skipped");
+                logLine("Storage permission not granted, Downloads cleanup skipped");
             } else {
                 File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                 String[] knownNames = { "tiramisu.apk", "gilla_content_hook_embedded.js", "gilla_content_hook_embedded.txt", "test.txt" };
@@ -685,12 +711,23 @@ public class MainActivity extends Activity {
             mainHandler.post(() -> {
                 footer.setText("Launching Gilla should work, but you may have to reboot your headset.");
                 btnRecheck.setEnabled(true);
-                btnRemoveSelf.setVisibility(android.view.View.VISIBLE);
+                btnRemoveSelf.setVisibility(View.VISIBLE);
                 running = false;
                 forcedNoRoot = false;
-                checkRoot();
+                showCleanupCompleteState();
             });
         }).start();
+    }
+
+    /** Shown right after a cleanup run finishes, instead of silently re-running the full
+     *  diagnostic checkRoot() scan - which would otherwise report things we just removed
+     *  on purpose (like the manager app) as if something had gone wrong. */
+    private void showCleanupCompleteState() {
+        isRooted = false;
+        rootStatus.setText("Cleanup complete. Reboot your headset to fully clear root.");
+        rootStatus.setTextColor(0xFF66BB6A);
+        setupGroup.setVisibility(View.GONE);
+        setCleanVisible(false);
     }
 
     private ArrayList<Integer> listUserIds() {

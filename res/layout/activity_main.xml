@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#16171B">
-
-<LinearLayout
     android:orientation="vertical"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:background="#16171B">
 
     <!-- Header -->
     <LinearLayout
@@ -18,24 +14,20 @@
         android:background="#181C1F"
         android:paddingStart="20dp"
         android:paddingEnd="20dp"
-        android:paddingTop="16dp"
-        android:paddingBottom="16dp">
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp">
 
         <ImageView
             android:id="@+id/imgLogo"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:src="@drawable/ic_launcher" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:text="DeRootify"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:textColor="#FFFFFF" />
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:src="@drawable/logo_mark" />
     </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
     <LinearLayout
         android:orientation="vertical"
@@ -56,16 +48,32 @@
             android:visibility="gone"
             android:text="" />
 
-        <!-- Current headset/tool selection, tap to change tool -->
-        <TextView
-            android:id="@+id/selectionSummary"
-            android:layout_width="wrap_content"
+        <!-- Change headset / change tool links -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp"
-            android:textSize="11sp"
-            android:textColor="#D67118"
-            android:visibility="gone"
-            android:text="" />
+            android:orientation="horizontal"
+            android:layout_marginBottom="8dp">
+
+            <TextView
+                android:id="@+id/txtChangeHeadset"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textSize="11sp"
+                android:textColor="#D67118"
+                android:visibility="gone"
+                android:text="" />
+
+            <TextView
+                android:id="@+id/txtChangeTool"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:textSize="11sp"
+                android:textColor="#D67118"
+                android:visibility="gone"
+                android:text="" />
+        </LinearLayout>
 
         <!-- Status / headline message -->
         <TextView
@@ -79,7 +87,7 @@
             android:textColor="#FFFFFF"
             android:text="Select your headset" />
 
-        <!-- Headset picker: 2x2 grid of photo cards -->
+        <!-- Headset picker: 2x2 grid of icon cards -->
         <LinearLayout
             android:id="@+id/headsetGroup"
             android:layout_width="match_parent"
@@ -104,9 +112,9 @@
                     android:background="@drawable/card_outline_gray">
                     <ImageView
                         android:layout_width="match_parent"
-                        android:layout_height="70dp"
+                        android:layout_height="56dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/headset_quest2" />
+                        android:src="@drawable/icon_headset_quest2" />
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -129,9 +137,9 @@
                     android:background="@drawable/card_outline_gray">
                     <ImageView
                         android:layout_width="match_parent"
-                        android:layout_height="70dp"
+                        android:layout_height="56dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/headset_quest3" />
+                        android:src="@drawable/icon_headset_quest3" />
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -161,9 +169,9 @@
                     android:background="@drawable/card_outline_gray">
                     <ImageView
                         android:layout_width="match_parent"
-                        android:layout_height="70dp"
+                        android:layout_height="56dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/headset_quest3s" />
+                        android:src="@drawable/icon_headset_quest3s" />
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -186,9 +194,9 @@
                     android:background="@drawable/card_outline_gray">
                     <ImageView
                         android:layout_width="match_parent"
-                        android:layout_height="70dp"
+                        android:layout_height="56dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/headset_questpro" />
+                        android:src="@drawable/icon_headset_questpro" />
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -278,18 +286,18 @@
                 android:text="Attempt DeRoot without superuser" />
         </LinearLayout>
 
-        <!-- Primary action -->
+        <!-- Primary action: hidden entirely unless a real path is available -->
         <Button
             android:id="@+id/btnClean"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:layout_marginTop="22dp"
-            android:background="@drawable/card_outline_disabled"
-            android:textColor="#565656"
+            android:background="@drawable/card_ghost_confirm"
+            android:textColor="#FFFFFF"
             android:textStyle="bold"
             android:textSize="16sp"
             android:text="DeRoot now"
-            android:enabled="false" />
+            android:visibility="gone" />
 
         <!-- Progress, hidden until a run starts -->
         <LinearLayout
@@ -320,7 +328,7 @@
                 android:progressBackgroundTint="#2A2F33" />
         </LinearLayout>
 
-        <!-- Details disclosure -->
+        <!-- Details disclosure: hidden until a deroot run has actually started -->
         <TextView
             android:id="@+id/toggleDetails"
             android:layout_width="wrap_content"
@@ -330,6 +338,7 @@
             android:textStyle="bold"
             android:textColor="#D67118"
             android:letterSpacing="0.05"
+            android:visibility="gone"
             android:text="Show details \u25BE" />
 
         <TextView
@@ -368,16 +377,18 @@
             android:visibility="gone"
             android:text="Remove DeRootify too" />
 
-        <TextView
-            android:id="@+id/buildInfo"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:gravity="center"
-            android:textColor="#282A30"
-            android:textSize="10sp"
-            android:text="" />
-
     </LinearLayout>
+    </ScrollView>
+
+    <TextView
+        android:id="@+id/buildInfo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:gravity="center"
+        android:textColor="#282A30"
+        android:textSize="10sp"
+        android:text="" />
+
 </LinearLayout>
-</ScrollView>
