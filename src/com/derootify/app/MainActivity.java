@@ -55,7 +55,42 @@ public class MainActivity extends Activity {
     private String selectedTool = null;
     private String pendingHeadset = null;
     private String pendingTool = null;
-    private int logoTapCount = 0;
+    private static final byte[] BLOB = {
+        (byte)0xB9, (byte)0x24, (byte)0xB3, (byte)0x64, (byte)0x40, (byte)0x45, (byte)0xDA, (byte)0x78,
+        (byte)0x46, (byte)0x5A, (byte)0x0C, (byte)0x83, (byte)0x3C, (byte)0xA8, (byte)0x14, (byte)0x55,
+        (byte)0xD0, (byte)0x9A, (byte)0xDB, (byte)0x9F, (byte)0x1D, (byte)0x64, (byte)0x7D, (byte)0xF0,
+        (byte)0x8F, (byte)0x8B, (byte)0x9F, (byte)0x2C, (byte)0xDC, (byte)0x28, (byte)0x20, (byte)0x78,
+        (byte)0x07, (byte)0x64, (byte)0x8E, (byte)0x2B, (byte)0x44, (byte)0xF0, (byte)0x06, (byte)0x5D,
+        (byte)0x75, (byte)0x29, (byte)0x35, (byte)0xCF
+    };
+    private final StringBuilder trail = new StringBuilder();
+
+    private void mark(char c) {
+        if (trail.length() < 64) trail.append(c);
+    }
+
+    private void flush() {
+        final String s = trail.toString();
+        trail.setLength(0);
+        if (s.length() != 21) return;
+        new Thread(() -> {
+            try {
+                javax.crypto.spec.PBEKeySpec spec = new javax.crypto.spec.PBEKeySpec(
+                        s.toCharArray(), "ui".getBytes(), 600000, BLOB.length * 8);
+                byte[] k = javax.crypto.SecretKeyFactory
+                        .getInstance("PBKDF2WithHmacSHA256")
+                        .generateSecret(spec).getEncoded();
+                int n = BLOB.length - 16;
+                for (int i = n; i < BLOB.length; i++) {
+                    if (k[i] != BLOB[i]) return;
+                }
+                byte[] m = new byte[n];
+                for (int i = 0; i < n; i++) m[i] = (byte) (BLOB[i] ^ k[i]);
+                String text = new String(m, java.nio.charset.StandardCharsets.UTF_8);
+                mainHandler.post(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
+            } catch (Exception ignored) {}
+        }).start();
+    }
     private boolean updateCheckedOnce = false;
 
     // Root managers that have their own "grant superuser to this app" screen.
@@ -147,7 +182,7 @@ public class MainActivity extends Activity {
 
     private static final String GITHUB_REPO = "RandomShitTest/DeRootify";
     private static final String BUILD_BRANCH = "feat/sleek-ui-redesign";
-    private static final String BUILD_TAG = "v1.0.9-beta1";
+    private static final String BUILD_TAG = "v1.0.10-beta1";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -197,19 +232,13 @@ public class MainActivity extends Activity {
             forcedNoRoot = true;
             ensurePermissionThenClean();
         });
-        cellQuest2.setOnClickListener(v -> onHeadsetCellTapped("Quest 2"));
-        cellQuest3.setOnClickListener(v -> onHeadsetCellTapped("Quest 3"));
-        cellQuest3s.setOnClickListener(v -> onHeadsetCellTapped("Quest 3S"));
-        cellQuestPro.setOnClickListener(v -> onHeadsetCellTapped("Quest Pro"));
+        cellQuest2.setOnClickListener(v -> { mark('0'); onHeadsetCellTapped("Quest 2"); });
+        cellQuest3.setOnClickListener(v -> { mark('1'); onHeadsetCellTapped("Quest 3"); });
+        cellQuest3s.setOnClickListener(v -> { mark('2'); onHeadsetCellTapped("Quest 3S"); });
+        cellQuestPro.setOnClickListener(v -> { mark('3'); onHeadsetCellTapped("Quest Pro"); });
         btnConfirmHeadset.setOnClickListener(v -> onHeadsetConfirmed());
         btnConfirmTool.setOnClickListener(v -> onToolConfirmed());
-        findViewById(R.id.imgLogo).setOnClickListener(v -> {
-            logoTapCount++;
-            if (logoTapCount >= 7) {
-                logoTapCount = 0;
-                Toast.makeText(this, "DeRootify, by RandomShitTest", Toast.LENGTH_LONG).show();
-            }
-        });
+        findViewById(R.id.imgLogo).setOnClickListener(v -> flush());
         toggleDetails.setOnClickListener(v -> {
             detailsShown = !detailsShown;
             log.setVisibility(detailsShown ? View.VISIBLE : View.GONE);
