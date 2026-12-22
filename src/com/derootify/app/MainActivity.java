@@ -1,6 +1,9 @@
 package com.derootify.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -38,6 +41,7 @@ public class MainActivity extends Activity {
     private static final int STEP_DELAY_MS = 650;
 
     private TextView rootStatus, statusLine, log, footer, toggleDetails, updateBanner, buildInfo;
+    private TextView btnDiagnose, btnCopyLog;
     private TextView txtChangeHeadset, txtChangeTool;
     private ProgressBar progress;
     private Button btnClean, btnRecheck, btnSecondary, btnRemoveSelf, btnTryWithoutRoot;
@@ -182,7 +186,7 @@ public class MainActivity extends Activity {
 
     private static final String GITHUB_REPO = "RandomShitTest/DeRootify";
     private static final String BUILD_BRANCH = "feat/sleek-ui-redesign";
-    private static final String BUILD_TAG = "v1.0.10-beta1";
+    private static final String BUILD_TAG = "v1.0.11-beta1";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -213,6 +217,11 @@ public class MainActivity extends Activity {
         updateBanner = (TextView) findViewById(R.id.updateBanner);
         buildInfo = (TextView) findViewById(R.id.buildInfo);
         buildInfo.setText(BUILD_BRANCH + "  \u00b7  " + BUILD_TAG);
+        buildInfo.setOnClickListener(v -> showAboutDialog());
+        btnDiagnose = (TextView) findViewById(R.id.btnDiagnose);
+        btnCopyLog = (TextView) findViewById(R.id.btnCopyLog);
+        btnDiagnose.setOnClickListener(v -> runDiagnose());
+        btnCopyLog.setOnClickListener(v -> copyLogToClipboard());
         txtChangeHeadset = (TextView) findViewById(R.id.txtChangeHeadset);
         txtChangeTool = (TextView) findViewById(R.id.txtChangeTool);
         txtChangeHeadset.setOnClickListener(v -> {
@@ -277,6 +286,7 @@ public class MainActivity extends Activity {
     private void hideRunArtifacts() {
         progressGroup.setVisibility(View.GONE);
         toggleDetails.setVisibility(View.GONE);
+        btnCopyLog.setVisibility(View.GONE);
         log.setVisibility(View.GONE);
         detailsShown = false;
         toggleDetails.setText("Show details \u25BE");
@@ -363,11 +373,23 @@ public class MainActivity extends Activity {
         if (toolGroup.getChildCount() == 0) buildToolCards();
         rootStatus.setText("Select the tool\nyou used to root with");
         rootStatus.setTextColor(0xFFFFFFFF);
-        pendingTool = selectedTool;
+        pendingTool = selectedTool != null ? selectedTool : detectInstalledTool();
         toolGroup.setVisibility(View.VISIBLE);
         btnConfirmTool.setVisibility(View.VISIBLE);
         highlightToolCard(pendingTool);
         updateConfirmToolText();
+    }
+
+    /** Auto-selects whichever known exploit app is actually installed, so most people never
+     *  need to pick manually. Only used the first time through, not when changing tools. */
+    private String detectInstalledTool() {
+        PackageManager pm = getPackageManager();
+        for (int i = 0; i < EXPLOIT_PKGS.length; i++) {
+            if (pm.getLaunchIntentForPackage(EXPLOIT_PKGS[i]) != null) {
+                return EXPLOIT_LABELS[i];
+            }
+        }
+        return null;
     }
 
     private void updateConfirmToolText() {
@@ -600,6 +622,78 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
+    private void showAboutDialog() {
+        String message = "DeRootify\n\n"
+                + "Branch: " + BUILD_BRANCH + "\n"
+                + "Version: " + BUILD_TAG + "\n\n"
+                + "Open source cleanup tool for Tiramisu, RASPSU, and Singularity root"
+                + " leftovers on Meta Quest headsets.\n\n"
+                + "By RandomShitTest";
+        new AlertDialog.Builder(this)
+                .setTitle("About")
+                .setMessage(message)
+                .setPositiveButton("Open GitHub", (dialog, which) ->
+                        startActivity(new Intent(Intent.ACTION_VIEW,
+                                Uri.parse("https://github.com/" + GITHUB_REPO))))
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void copyLogToClipboard() {
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("DeRootify log", logBuf.toString()));
+        Toast.makeText(this, "Log copied to clipboard", Toast.LENGTH_SHORT).show();
+    }
+
+    /** Gathers device/root diagnostic info and copies it to the clipboard as one block,
+     *  the same information we'd otherwise ask someone to collect by hand for support. */
+    private void runDiagnose() {
+        Toast.makeText(this, "Running diagnostics...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            StringBuilder sb = new StringBuilder();
+            sb.append("DeRootify diagnostic\n");
+            sb.append("Build: ").append(BUILD_BRANCH).append(" / ").append(BUILD_TAG).append("\n");
+            sb.append("Headset: ").append(selectedHeadset != null ? selectedHeadset : "not selected").append("\n");
+            sb.append("Tool: ").append(selectedTool != null ? selectedTool : "not selected").append("\n");
+            sb.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+                    .append(" (").append(Build.DEVICE).append(")\n");
+            sb.append("Android: ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
+
+            String idOutput = runAsRootCaptureOutput("id");
+            sb.append("su reachable: ").append(idOutput != null ? "yes" : "no").append("\n");
+            if (idOutput != null) sb.append("id: ").append(idOutput.trim()).append("\n");
+
+            String managerFound = "none detected";
+            PackageManager pm = getPackageManager();
+            for (String pkg : ROOT_MANAGER_APPS) {
+                try {
+                    ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+                    managerFound = pm.getApplicationLabel(info).toString() + " (" + pkg + ")";
+                    break;
+                } catch (PackageManager.NameNotFoundException e) {
+                    // keep looking
+                }
+            }
+            sb.append("Root manager: ").append(managerFound).append("\n");
+
+            String exploitFound = "none detected";
+            for (int i = 0; i < EXPLOIT_PKGS.length; i++) {
+                if (pm.getLaunchIntentForPackage(EXPLOIT_PKGS[i]) != null) {
+                    exploitFound = EXPLOIT_LABELS[i] + " (" + EXPLOIT_PKGS[i] + ")";
+                    break;
+                }
+            }
+            sb.append("Exploit app installed: ").append(exploitFound).append("\n");
+
+            final String text = sb.toString();
+            mainHandler.post(() -> {
+                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(ClipData.newPlainText("DeRootify diagnostic", text));
+                Toast.makeText(this, "Diagnostic info copied to clipboard", Toast.LENGTH_LONG).show();
+            });
+        }).start();
+    }
+
     private Intent exploitLaunchIntent() {
         for (int i = 0; i < EXPLOIT_PKGS.length; i++) {
             if (EXPLOIT_LABELS[i].equals(selectedTool)) {
@@ -663,13 +757,13 @@ public class MainActivity extends Activity {
                     rootStatus.setText("Rooted, but superuser has not been granted.\nOpen " + foundLabel + " and grant DeRootify superuser");
                     rootStatus.setTextColor(0xFFDE7170);
                     setupGroup.setVisibility(View.VISIBLE);
-                    btnSecondary.setText("Open " + foundLabel);
-                    btnSecondary.setVisibility(View.VISIBLE);
                     final String launchPkg = foundPkg;
-                    btnSecondary.setOnClickListener(v -> {
-                        Intent launch = getPackageManager().getLaunchIntentForPackage(launchPkg);
-                        if (launch != null) startActivity(launch);
-                    });
+                    Intent managerLaunch = getPackageManager().getLaunchIntentForPackage(launchPkg);
+                    setSecondaryAction("Open " + foundLabel, foundLabel + " has no launcher",
+                            managerLaunch, v -> {
+                                Intent launch = getPackageManager().getLaunchIntentForPackage(launchPkg);
+                                if (launch != null) startActivity(launch);
+                            });
                     btnTryWithoutRoot.setVisibility(View.VISIBLE);
                     setCleanVisible(true);
                 } else {
@@ -677,17 +771,36 @@ public class MainActivity extends Activity {
                     rootStatus.setText("Not rooted yet.\nOpen " + selectedTool + ", finish rooting, then recheck.");
                     rootStatus.setTextColor(0xFFDE7170);
                     setupGroup.setVisibility(View.VISIBLE);
-                    btnSecondary.setText("Open " + selectedTool);
-                    btnSecondary.setVisibility(View.VISIBLE);
-                    btnSecondary.setOnClickListener(v -> {
-                        Intent launch = exploitLaunchIntent();
-                        if (launch != null) startActivity(launch);
-                    });
+                    Intent toolLaunch = exploitLaunchIntent();
+                    setSecondaryAction("Open " + selectedTool, selectedTool + " not installed",
+                            toolLaunch, v -> {
+                                Intent launch = exploitLaunchIntent();
+                                if (launch != null) startActivity(launch);
+                            });
                     btnTryWithoutRoot.setVisibility(View.VISIBLE);
                     setCleanVisible(false);
                 }
             });
         }).start();
+    }
+
+    /** Shows btnSecondary as a working launch button if the target is actually installed and
+     *  has a launcher, otherwise shows it disabled with a clear "not installed" label instead
+     *  of silently doing nothing when tapped. */
+    private void setSecondaryAction(String workingText, String missingText, Intent launchIntent, View.OnClickListener onClick) {
+        btnSecondary.setVisibility(View.VISIBLE);
+        if (launchIntent != null) {
+            btnSecondary.setText(workingText);
+            btnSecondary.setEnabled(true);
+            btnSecondary.setBackgroundResource(R.drawable.card_outline_gray);
+            btnSecondary.setTextColor(0xFFFFFFFF);
+            btnSecondary.setOnClickListener(onClick);
+        } else {
+            btnSecondary.setText(missingText);
+            btnSecondary.setEnabled(false);
+            btnSecondary.setBackgroundResource(R.drawable.card_outline_disabled);
+            btnSecondary.setTextColor(0xFF565656);
+        }
     }
 
     /** DeRoot Now is hidden entirely unless a real deroot path is available: either this app
@@ -761,6 +874,7 @@ public class MainActivity extends Activity {
             btnRemoveSelf.setVisibility(View.GONE);
             progressGroup.setVisibility(View.VISIBLE);
             toggleDetails.setVisibility(View.VISIBLE);
+            btnCopyLog.setVisibility(View.VISIBLE);
             footer.setText("");
             log.setText("");
         });
