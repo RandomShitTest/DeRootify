@@ -83,35 +83,47 @@
         <Button
             android:id="@+id/btnQuest2"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginEnd="4dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="10dp"
             android:background="@drawable/btn_secondary"
+            android:drawableTop="@drawable/headset_quest2"
+            android:drawablePadding="4dp"
             android:textColor="#D9720A"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:text="QUEST 2" />
 
         <Button
             android:id="@+id/btnQuest3"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="4dp"
             android:layout_marginEnd="4dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="10dp"
             android:background="@drawable/btn_secondary"
+            android:drawableTop="@drawable/headset_quest3"
+            android:drawablePadding="4dp"
             android:textColor="#D9720A"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:text="QUEST 3" />
 
         <Button
             android:id="@+id/btnQuest3s"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="4dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="10dp"
             android:background="@drawable/btn_secondary"
+            android:drawableTop="@drawable/headset_quest3s"
+            android:drawablePadding="4dp"
             android:textColor="#D9720A"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:text="QUEST 3S" />
     </LinearLayout>
 
