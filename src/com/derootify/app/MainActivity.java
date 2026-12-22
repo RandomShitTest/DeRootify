@@ -4,7 +4,9 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
@@ -33,13 +35,17 @@ public class MainActivity extends Activity {
 
     private TextView rootStatus, statusLine, log, footer, toggleDetails, updateBanner;
     private ProgressBar progress;
-    private Button btnClean, btnRecheck, btnOpenManager, btnOpenTiramisu, btnRemoveSelf;
-    private LinearLayout setupGroup, progressGroup;
+    private Button btnClean, btnRecheck, btnOpenManager, btnOpenTiramisu, btnRemoveSelf, btnTryWithoutRoot;
+    private Button btnQuest2, btnQuest3, btnQuest3s;
+    private LinearLayout setupGroup, progressGroup, headsetGroup, toolGroup;
     private Handler mainHandler = new Handler(Looper.getMainLooper());
     private StringBuilder logBuf = new StringBuilder();
     private boolean isRooted = false;
     private boolean running = false;
     private boolean detailsShown = false;
+    private boolean forcedNoRoot = false;
+    private String selectedHeadset = null;
+    private String selectedTool = null;
 
     // Root managers that have their own "grant superuser to this app" screen.
     // Tiramisu itself is NOT one of these - it's the exploit app, not the su granter.
@@ -111,8 +117,14 @@ public class MainActivity extends Activity {
         btnOpenManager = (Button) findViewById(R.id.btnOpenManager);
         btnOpenTiramisu = (Button) findViewById(R.id.btnOpenTiramisu);
         btnRemoveSelf = (Button) findViewById(R.id.btnRemoveSelf);
+        btnTryWithoutRoot = (Button) findViewById(R.id.btnTryWithoutRoot);
+        btnQuest2 = (Button) findViewById(R.id.btnQuest2);
+        btnQuest3 = (Button) findViewById(R.id.btnQuest3);
+        btnQuest3s = (Button) findViewById(R.id.btnQuest3s);
         setupGroup = (LinearLayout) findViewById(R.id.setupGroup);
         progressGroup = (LinearLayout) findViewById(R.id.progressGroup);
+        headsetGroup = (LinearLayout) findViewById(R.id.headsetGroup);
+        toolGroup = (LinearLayout) findViewById(R.id.toolGroup);
         toggleDetails = (TextView) findViewById(R.id.toggleDetails);
         updateBanner = (TextView) findViewById(R.id.updateBanner);
 
@@ -120,15 +132,90 @@ public class MainActivity extends Activity {
         btnRecheck.setOnClickListener(v -> checkRoot());
         btnRemoveSelf.setOnClickListener(v -> new Thread(() ->
                 tryRunAsRoot("pm uninstall " + getPackageName())).start());
+        btnTryWithoutRoot.setOnClickListener(v -> {
+            forcedNoRoot = true;
+            ensurePermissionThenClean();
+        });
+        btnQuest2.setOnClickListener(v -> onHeadsetSelected("Quest 2"));
+        btnQuest3.setOnClickListener(v -> onHeadsetSelected("Quest 3"));
+        btnQuest3s.setOnClickListener(v -> onHeadsetSelected("Quest 3S"));
         toggleDetails.setOnClickListener(v -> {
             detailsShown = !detailsShown;
             log.setVisibility(detailsShown ? View.VISIBLE : View.GONE);
             toggleDetails.setText(detailsShown ? "HIDE DETAILS \u25B4" : "SHOW DETAILS \u25BE");
         });
 
+        startOnboarding();
+    }
+
+    /** Tries to auto-detect the headset model; falls back to asking the user. */
+    private String detectHeadset() {
+        String device = Build.DEVICE;
+        if (device == null) return null;
+        switch (device.toLowerCase()) {
+            case "hollywood": return "Quest 2";
+            case "eureka": return "Quest 3";
+            case "panther": return "Quest 3S";
+            case "seacliff": return "Quest Pro";
+            default: return null;
+        }
+    }
+
+    private void startOnboarding() {
+        String detected = detectHeadset();
+        if (detected != null) {
+            selectedHeadset = detected;
+            showToolPicker();
+        } else {
+            rootStatus.setText("Couldn't detect your headset  \u2014  select your model to continue");
+            headsetGroup.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void onHeadsetSelected(String label) {
+        selectedHeadset = label;
+        headsetGroup.setVisibility(View.GONE);
+        showToolPicker();
+    }
+
+    private void showToolPicker() {
+        if (toolGroup.getChildCount() == 0) buildToolButtons();
+        rootStatus.setText("Which root tool are you using?");
+        toolGroup.setVisibility(View.VISIBLE);
+    }
+
+    /** Builds one button per known root tool so adding more later is just a data change. */
+    private void buildToolButtons() {
+        toolGroup.removeAllViews();
+        int dp48 = dpToPx(48);
+        int dp4 = dpToPx(4);
+        for (int i = 0; i < EXPLOIT_LABELS.length; i++) {
+            final String label = EXPLOIT_LABELS[i];
+            Button b = new Button(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp48, 1f);
+            if (i > 0) lp.setMarginStart(dp4);
+            if (i < EXPLOIT_LABELS.length - 1) lp.setMarginEnd(dp4);
+            b.setLayoutParams(lp);
+            b.setBackgroundTintList(ColorStateList.valueOf(0xFF2A2F33));
+            b.setTextColor(0xFFD9720A);
+            b.setTextSize(13);
+            b.setAllCaps(true);
+            b.setText(label);
+            b.setOnClickListener(v -> onToolSelected(label));
+            toolGroup.addView(b);
+        }
+    }
+
+    private void onToolSelected(String label) {
+        selectedTool = label;
+        toolGroup.setVisibility(View.GONE);
         setUpExploitShortcut();
         checkRoot();
         checkForUpdate();
+    }
+
+    private int dpToPx(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
     }
 
     /** Looks up the latest GitHub release and shows a banner if it's newer than this build. */
@@ -183,6 +270,7 @@ public class MainActivity extends Activity {
         if (running) return;
         rootStatus.setText("Checking root status...");
         btnOpenManager.setVisibility(android.view.View.GONE);
+        btnTryWithoutRoot.setVisibility(android.view.View.GONE);
         new Thread(() -> {
             boolean rooted = tryRunAsRoot("id");
             // If not rooted yet, see whether a root manager is installed but just hasn't
@@ -225,6 +313,7 @@ public class MainActivity extends Activity {
                         Intent launch = getPackageManager().getLaunchIntentForPackage(foundPkg);
                         if (launch != null) startActivity(launch);
                     });
+                    btnTryWithoutRoot.setVisibility(android.view.View.VISIBLE);
                 } else {
                     rootStatus.setText("NOT ROOTED  \u2014  root with Tiramisu or RASPSU first, then recheck");
                     rootStatus.setBackgroundColor(0xFF3D211F);
@@ -237,7 +326,7 @@ public class MainActivity extends Activity {
     }
 
     private void ensurePermissionThenClean() {
-        if (!isRooted) return;
+        if (!isRooted && !forcedNoRoot) return;
         boolean haveWrite = checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 == PackageManager.PERMISSION_GRANTED;
         boolean haveRead = checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -295,18 +384,29 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             updateProgress(5);
             setStatus("Starting...");
+            if (selectedHeadset != null || selectedTool != null) {
+                logLine("Target: " + (selectedHeadset != null ? selectedHeadset : "unknown headset")
+                        + " + " + (selectedTool != null ? selectedTool : "unknown tool"));
+            }
+            if (forcedNoRoot) {
+                logLine("Running without confirmed root access, at your request");
+            }
             sleep(STEP_DELAY_MS);
 
             // Step 1: /data/local/tmp leftovers
             setStatus("Scanning exploit leftovers...");
             updateProgress(15);
             sleep(STEP_DELAY_MS);
-            boolean suOk = tryRunAsRoot("rm -rf " + String.join(" ", TMP_LEFTOVERS));
-            sleep(400);
-            if (suOk) {
-                logLine("Exploit leftovers removed (" + TMP_LEFTOVERS.length + " known paths)");
+            if (forcedNoRoot) {
+                logLine("Skipped exploit-leftover cleanup - no root access");
             } else {
-                logLine("Root access lost mid-run - exploit-leftover cleanup skipped");
+                boolean suOk = tryRunAsRoot("rm -rf " + String.join(" ", TMP_LEFTOVERS));
+                sleep(400);
+                if (suOk) {
+                    logLine("Exploit leftovers removed (" + TMP_LEFTOVERS.length + " known paths)");
+                } else {
+                    logLine("Root access lost mid-run - exploit-leftover cleanup skipped");
+                }
             }
             updateProgress(40);
             setStatus("Exploit leftovers handled");
@@ -317,25 +417,29 @@ public class MainActivity extends Activity {
             updateProgress(50);
             sleep(STEP_DELAY_MS);
 
-            ArrayList<Integer> userIds = listUserIds();
-            ArrayList<String> removed = new ArrayList<>();
-            for (String pkg : KNOWN_ROOT_PKGS) {
-                boolean foundAny = false;
-                for (int uid : userIds) {
-                    if (packageExistsForUser(pkg, uid)) {
-                        foundAny = true;
-                        setStatus("Removing " + pkg + "...");
-                        tryRunAsRoot("pm uninstall --user " + uid + " " + pkg);
-                        sleep(350);
-                    }
-                }
-                if (foundAny) removed.add(pkg);
-            }
-            sleep(300);
-            if (!removed.isEmpty()) {
-                logLine("Root-manager apps removed: " + String.join(", ", removed));
+            if (forcedNoRoot) {
+                logLine("Skipped root-manager app removal - no root access");
             } else {
-                logLine("No root-manager apps found installed");
+                ArrayList<Integer> userIds = listUserIds();
+                ArrayList<String> removed = new ArrayList<>();
+                for (String pkg : KNOWN_ROOT_PKGS) {
+                    boolean foundAny = false;
+                    for (int uid : userIds) {
+                        if (packageExistsForUser(pkg, uid)) {
+                            foundAny = true;
+                            setStatus("Removing " + pkg + "...");
+                            tryRunAsRoot("pm uninstall --user " + uid + " " + pkg);
+                            sleep(350);
+                        }
+                    }
+                    if (foundAny) removed.add(pkg);
+                }
+                sleep(300);
+                if (!removed.isEmpty()) {
+                    logLine("Root-manager apps removed: " + String.join(", ", removed));
+                } else {
+                    logLine("No root-manager apps found installed");
+                }
             }
             updateProgress(75);
             setStatus("Root-manager apps handled");
@@ -369,10 +473,11 @@ public class MainActivity extends Activity {
             sleep(300);
 
             mainHandler.post(() -> {
-                footer.setText("Reboot the headset afterward to fully clear any in-memory root state.");
+                footer.setText("Launching Gilla should work, but you may have to reboot your headset.");
                 btnRecheck.setEnabled(true);
                 btnRemoveSelf.setVisibility(android.view.View.VISIBLE);
                 running = false;
+                forcedNoRoot = false;
                 checkRoot();
             });
         }).start();

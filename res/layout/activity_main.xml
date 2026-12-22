@@ -59,6 +59,59 @@
         android:background="@drawable/card_bg"
         android:text="Checking root status..." />
 
+    <!-- Headset picker: shown only if auto-detect can't tell the model -->
+    <LinearLayout
+        android:id="@+id/headsetGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/btnQuest2"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="4dp"
+            android:backgroundTint="#2A2F33"
+            android:textColor="#D9720A"
+            android:textSize="13sp"
+            android:text="QUEST 2" />
+
+        <Button
+            android:id="@+id/btnQuest3"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
+            android:backgroundTint="#2A2F33"
+            android:textColor="#D9720A"
+            android:textSize="13sp"
+            android:text="QUEST 3" />
+
+        <Button
+            android:id="@+id/btnQuest3s"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:backgroundTint="#2A2F33"
+            android:textColor="#D9720A"
+            android:textSize="13sp"
+            android:text="QUEST 3S" />
+    </LinearLayout>
+
+    <!-- Root-tool picker: buttons are added at runtime, one per known tool -->
+    <LinearLayout
+        android:id="@+id/toolGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal"
+        android:visibility="gone" />
+
     <!-- Setup helpers: only relevant before root is granted -->
     <LinearLayout
         android:id="@+id/setupGroup"
@@ -107,6 +160,20 @@
                 android:visibility="gone"
                 android:text="ROOT MANAGER" />
         </LinearLayout>
+
+        <Button
+            android:id="@+id/btnTryWithoutRoot"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#2A2F33"
+            android:textColor="#90A4AE"
+            android:textSize="12sp"
+            android:visibility="gone"
+            android:text="DeRootify is not detecting superuser, attempt DeRoot without?" />
     </LinearLayout>
 
     <!-- Primary action -->
