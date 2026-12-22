@@ -137,8 +137,10 @@ public class MainActivity extends Activity {
 
         btnClean.setOnClickListener(v -> ensurePermissionThenClean());
         btnRecheck.setOnClickListener(v -> checkRoot());
-        btnRemoveSelf.setOnClickListener(v -> new Thread(() ->
-                tryRunAsRoot("pm uninstall " + getPackageName())).start());
+        btnRemoveSelf.setOnClickListener(v -> new Thread(() -> {
+            deleteDownloadedApk();
+            tryRunAsRoot("pm uninstall " + getPackageName());
+        }).start());
         btnTryWithoutRoot.setOnClickListener(v -> {
             forcedNoRoot = true;
             ensurePermissionThenClean();
@@ -552,6 +554,28 @@ public class MainActivity extends Activity {
     private boolean packageExistsForUser(String pkg, int userId) {
         String out = runAsRootCaptureOutput("pm list packages --user " + userId + " " + pkg);
         return out != null && out.contains(pkg);
+    }
+
+    /** Deletes any downloaded DeRootify APK from Downloads before self-uninstalling, since the
+     *  installed filename varies by version/source (DeRootify.apk, DeRootify-v1.0.2.apk, etc). */
+    private void deleteDownloadedApk() {
+        try {
+            if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            File[] files = downloads.listFiles();
+            if (files == null) return;
+            for (File f : files) {
+                String name = f.getName().toLowerCase();
+                if (name.endsWith(".apk") && name.contains("derootify")) {
+                    f.delete();
+                }
+            }
+        } catch (Exception e) {
+            // Best effort - the app uninstalls itself regardless of this outcome.
+        }
     }
 
     private boolean tryRunAsRoot(String cmd) {
