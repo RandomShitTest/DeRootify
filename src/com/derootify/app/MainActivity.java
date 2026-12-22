@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
 
     private static final String GITHUB_REPO = "RandomShitTest/DeRootify";
     private static final String BUILD_BRANCH = "feat/sleek-ui-redesign";
-    private static final String BUILD_TAG = "v1.0.8-beta1";
+    private static final String BUILD_TAG = "v1.0.9-beta1";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -243,6 +243,18 @@ public class MainActivity extends Activity {
         updateConfirmHeadsetText();
     }
 
+    /** Hides everything that only makes sense once a cleanup run has actually happened,
+     *  so going back to pick a different headset/tool doesn't leave it dangling on screen. */
+    private void hideRunArtifacts() {
+        progressGroup.setVisibility(View.GONE);
+        toggleDetails.setVisibility(View.GONE);
+        log.setVisibility(View.GONE);
+        detailsShown = false;
+        toggleDetails.setText("Show details \u25BE");
+        btnRemoveSelf.setVisibility(View.GONE);
+        footer.setText("");
+    }
+
     private void reopenHeadsetPicker() {
         toolGroup.setVisibility(View.GONE);
         btnConfirmTool.setVisibility(View.GONE);
@@ -250,6 +262,7 @@ public class MainActivity extends Activity {
         setupGroup.setVisibility(View.GONE);
         btnClean.setVisibility(View.GONE);
         txtChangeHeadset.setVisibility(View.GONE);
+        hideRunArtifacts();
         pendingHeadset = selectedHeadset;
         headsetGroup.setVisibility(View.VISIBLE);
         rootStatus.setText("Select your headset");
@@ -317,6 +330,7 @@ public class MainActivity extends Activity {
         setupGroup.setVisibility(View.GONE);
         btnClean.setVisibility(View.GONE);
         txtChangeTool.setVisibility(View.GONE);
+        hideRunArtifacts();
         if (toolGroup.getChildCount() == 0) buildToolCards();
         rootStatus.setText("Select the tool\nyou used to root with");
         rootStatus.setTextColor(0xFFFFFFFF);
@@ -435,42 +449,112 @@ public class MainActivity extends Activity {
                 String json = "main".equals(BUILD_BRANCH)
                         ? httpGet("https://api.github.com/repos/" + GITHUB_REPO + "/releases/latest")
                         : null;
-                String latestTag;
-                String releaseUrl;
+                JSONObject release = null;
                 if (json != null) {
-                    JSONObject obj = new JSONObject(json);
-                    latestTag = obj.optString("tag_name", "");
-                    releaseUrl = obj.optString("html_url", "https://github.com/" + GITHUB_REPO + "/releases/latest");
+                    release = new JSONObject(json);
                 } else if (!"main".equals(BUILD_BRANCH)) {
                     String listJson = httpGet("https://api.github.com/repos/" + GITHUB_REPO + "/releases");
                     JSONArray releases = new JSONArray(listJson);
-                    latestTag = "";
-                    releaseUrl = "";
                     for (int i = 0; i < releases.length(); i++) {
                         JSONObject r = releases.getJSONObject(i);
                         if (BUILD_BRANCH.equals(r.optString("target_commitish", ""))) {
-                            latestTag = r.optString("tag_name", "");
-                            releaseUrl = r.optString("html_url", "");
+                            release = r;
                             break; // releases are returned newest-first
                         }
                     }
                 } else {
                     return;
                 }
+                if (release == null) return;
+
+                String latestTag = release.optString("tag_name", "");
+                String releaseUrl = release.optString("html_url", "https://github.com/" + GITHUB_REPO + "/releases/latest");
+                String apkUrl = null;
+                JSONArray assets = release.optJSONArray("assets");
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject asset = assets.getJSONObject(i);
+                        String name = asset.optString("name", "");
+                        if (name.toLowerCase().endsWith(".apk")) {
+                            apkUrl = asset.optString("browser_download_url", null);
+                            break;
+                        }
+                    }
+                }
 
                 final String finalUrl = releaseUrl;
                 final String finalTag = latestTag;
+                final String finalApkUrl = apkUrl;
                 if (!latestTag.isEmpty() && !latestTag.equals(BUILD_TAG)) {
                     mainHandler.post(() -> {
-                        updateBanner.setText("Update available: " + finalTag + " (you have " + BUILD_TAG + "). Tap to download");
+                        if (finalApkUrl != null) {
+                            updateBanner.setText("Update available: " + finalTag + " (you have " + BUILD_TAG + "). Tap to download and install");
+                            updateBanner.setOnClickListener(v -> downloadAndInstallUpdate(finalApkUrl));
+                        } else {
+                            updateBanner.setText("Update available: " + finalTag + " (you have " + BUILD_TAG + "). Tap to view on GitHub");
+                            updateBanner.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(finalUrl))));
+                        }
                         updateBanner.setVisibility(View.VISIBLE);
-                        updateBanner.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(finalUrl))));
                     });
                 }
             } catch (Exception e) {
                 // No internet, rate-limited, or malformed response - fail silently, no banner.
             }
         }).start();
+    }
+
+    /** Downloads the release APK into app-private storage, then hands it to the system
+     *  installer. Android still shows its own "Install this app?" confirmation - that step
+     *  can't be skipped without root, but this removes the manual browser/download steps. */
+    private void downloadAndInstallUpdate(String apkUrl) {
+        updateBanner.setOnClickListener(null);
+        updateBanner.setText("Downloading update...");
+        new Thread(() -> {
+            try {
+                File dest = new File(getExternalFilesDir(null), "update.apk");
+                HttpURLConnection conn = (HttpURLConnection) new URL(apkUrl).openConnection();
+                conn.setRequestProperty("User-Agent", "DeRootify-App");
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(15000);
+                conn.setInstanceFollowRedirects(true);
+                if (conn.getResponseCode() != 200 && conn.getResponseCode() != 302) {
+                    mainHandler.post(() -> updateBanner.setText("Update download failed. Tap to try again"));
+                    mainHandler.post(() -> updateBanner.setOnClickListener(v -> downloadAndInstallUpdate(apkUrl)));
+                    return;
+                }
+                try (java.io.InputStream in = conn.getInputStream();
+                     java.io.FileOutputStream out = new java.io.FileOutputStream(dest)) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                }
+                conn.disconnect();
+
+                mainHandler.post(() -> {
+                    updateBanner.setText("Download complete. Tap to install");
+                    updateBanner.setOnClickListener(v -> launchInstaller(dest));
+                    launchInstaller(dest);
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    updateBanner.setText("Update download failed. Tap to try again");
+                    updateBanner.setOnClickListener(v -> downloadAndInstallUpdate(apkUrl));
+                });
+            }
+        }).start();
+    }
+
+    private void launchInstaller(File apkFile) {
+        Uri uri = Uri.parse("content://com.derootify.app.fileprovider/update.apk");
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(uri, "application/vnd.android.package-archive");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn't open the installer. Open the APK from Downloads manually.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private String httpGet(String urlStr) throws Exception {
@@ -571,7 +655,7 @@ public class MainActivity extends Activity {
                         if (launch != null) startActivity(launch);
                     });
                     btnTryWithoutRoot.setVisibility(View.VISIBLE);
-                    setCleanVisible(true);
+                    setCleanVisible(false);
                 }
             });
         }).start();
@@ -746,13 +830,14 @@ public class MainActivity extends Activity {
             setStatus("Done");
             sleep(300);
 
+            final boolean ranWithoutRoot = forcedNoRoot;
             mainHandler.post(() -> {
                 footer.setText("Launching Gilla should work, but you may have to reboot your headset.");
                 btnRecheck.setEnabled(true);
                 btnRemoveSelf.setVisibility(View.VISIBLE);
                 running = false;
                 forcedNoRoot = false;
-                showCleanupCompleteState();
+                showCleanupCompleteState(ranWithoutRoot);
             });
         }).start();
     }
@@ -760,10 +845,15 @@ public class MainActivity extends Activity {
     /** Shown right after a cleanup run finishes, instead of silently re-running the full
      *  diagnostic checkRoot() scan - which would otherwise report things we just removed
      *  on purpose (like the manager app) as if something had gone wrong. */
-    private void showCleanupCompleteState() {
+    private void showCleanupCompleteState(boolean ranWithoutRoot) {
         isRooted = false;
-        rootStatus.setText("Cleanup complete. Reboot your headset to fully clear root.");
-        rootStatus.setTextColor(0xFF66BB6A);
+        if (ranWithoutRoot) {
+            rootStatus.setText("Done, but this ran without root, so it's possible it didn't fully work.\nUsing root with DeRootify is the most reliable way to fully deroot.");
+            rootStatus.setTextColor(0xFFE5A542);
+        } else {
+            rootStatus.setText("Cleanup complete. Reboot your headset to fully clear root.");
+            rootStatus.setTextColor(0xFF66BB6A);
+        }
         setupGroup.setVisibility(View.GONE);
         setCleanVisible(false);
     }
