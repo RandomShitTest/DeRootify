@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
     private static final String[] ROOT_MANAGER_APPS = {
         "com.sukisu.nova",
         "com.topjohnwu.magisk",
+        "com.singularity.magisk",
         "eu.chainfire.supersu",
         "com.noshufou.android.su",
         "com.koushikdutta.superuser",
@@ -64,8 +65,8 @@ public class MainActivity extends Activity {
 
     // Known root-exploit apps (not managers) - each gets a package to uninstall and,
     // where known, an "open" shortcut on the setup row. Label is what the shortcut shows.
-    private static final String[] EXPLOIT_PKGS = { "tir.am.isu", "com.raspsu.app" };
-    private static final String[] EXPLOIT_LABELS = { "Tiramisu", "RASPSU" };
+    private static final String[] EXPLOIT_PKGS = { "tir.am.isu", "com.raspsu.app", "com.lumi.singularity" };
+    private static final String[] EXPLOIT_LABELS = { "Tiramisu", "RASPSU", "Singularity" };
 
     // Everything deroot should offer to uninstall, including the exploit apps themselves.
     private static final String[] KNOWN_ROOT_PKGS;
@@ -87,7 +88,41 @@ public class MainActivity extends Activity {
         "/data/local/tmp/q2root.log",
         "/data/local/tmp/frida-server",
         "/data/local/tmp/.raspsu",
-        "/data/local/tmp/.rh"
+        "/data/local/tmp/.rh",
+        "/data/local/tmp/fugu",
+        "/data/local/tmp/dfpoison",
+        "/data/local/tmp/e2e.dex",
+        "/data/local/tmp/magisk.apk",
+        "/data/local/tmp/singularity_magisk.sh",
+        "/data/local/tmp/singularity_usb_switches",
+        "/data/local/tmp/singularity_usb_pause",
+        "/data/local/tmp/kugel_q2",
+        "/data/local/tmp/kugel.log",
+        "/data/local/tmp/payload_chain.sh",
+        "/data/local/tmp/payload_chain.log",
+        "/data/local/tmp/stager.log",
+        "/data/local/tmp/stager.err",
+        "/data/local/tmp/rdbg_cred.ko",
+        "/data/local/tmp/uv.ko",
+        "/data/local/tmp/flip.ko",
+        "/data/local/tmp/cfg_patched.bin",
+        "/data/local/tmp/out_inject.spec",
+        "/data/local/tmp/out_libas.spec",
+        "/data/local/tmp/out_cfg.spec",
+        "/data/local/tmp/out_cfg_pe.spec",
+        "/data/local/tmp/hide_mc2.pid",
+        "/data/local/tmp/hide_mc2.log",
+        "/data/local/tmp/empty_mc2.so",
+        "/data/local/tmp/meta-horizonos.glb",
+        "/data/local/tmp/StartupSoundOverlay.apk",
+        "/data/local/tmp/gamepad_toggle.sh",
+        "/data/local/tmp/gamepad-cache-patched.txt",
+        "/data/local/tmp/persistent_port.sh",
+        "/data/local/tmp/remove_modules.sh",
+        "/data/local/tmp/soft_reboot.sh",
+        "/data/local/tmp/disable_ota.sh",
+        "/data/local/tmp/bootanimation.sh",
+        "/data/adb/sound_overlay"
     };
 
     // Fallback su binary locations, tried if the bare "su" command isn't resolvable
@@ -488,6 +523,9 @@ public class MainActivity extends Activity {
             if (forcedNoRoot) {
                 logLine("Skipped exploit-leftover cleanup - no root access");
             } else {
+                // Some tools (Singularity) bind-mount files over system paths - deleting the
+                // source alone doesn't undo an active mount, so unmount those first.
+                tryRunAsRoot("umount -l /product/overlay; umount -l /system_ext/etc/bootanim/meta-horizonos.glb");
                 boolean suOk = tryRunAsRoot("rm -rf " + String.join(" ", TMP_LEFTOVERS));
                 sleep(400);
                 if (suOk) {
