@@ -13,7 +13,8 @@
     <application
         android:label="DeRootify"
         android:icon="@drawable/ic_launcher"
-        android:allowBackup="false">
+        android:allowBackup="false"
+        android:theme="@android:style/Theme.NoTitleBar">
         <activity
             android:name=".MainActivity"
             android:exported="true"

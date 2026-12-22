@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
 
     private static final String GITHUB_REPO = "RandomShitTest/DeRootify";
     private static final String BUILD_BRANCH = "feat/sleek-ui-redesign";
-    private static final String BUILD_TAG = "v1.0.7-beta1";
+    private static final String BUILD_TAG = "v1.0.8-beta1";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -265,12 +265,18 @@ public class MainActivity extends Activity {
     private void setConfirmText(Button btn, String selection) {
         if (selection == null) {
             btn.setText("Confirm");
+            btn.setEnabled(false);
+            btn.setBackgroundResource(R.drawable.card_outline_disabled);
+            btn.setTextColor(0xFF565656);
             return;
         }
         String full = "Confirm\n[ " + selection + " ]";
         SpannableString s = new SpannableString(full);
         s.setSpan(new RelativeSizeSpan(0.6f), full.indexOf('\n') + 1, full.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         btn.setText(s);
+        btn.setEnabled(true);
+        btn.setBackgroundResource(R.drawable.card_ghost_confirm);
+        btn.setTextColor(0xFFFFFFFF);
     }
 
     private LinearLayout cellFor(String label) {
@@ -564,7 +570,8 @@ public class MainActivity extends Activity {
                         Intent launch = exploitLaunchIntent();
                         if (launch != null) startActivity(launch);
                     });
-                    setCleanVisible(false);
+                    btnTryWithoutRoot.setVisibility(View.VISIBLE);
+                    setCleanVisible(true);
                 }
             });
         }).start();
