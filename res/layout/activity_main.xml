@@ -19,9 +19,18 @@
 
         <ImageView
             android:id="@+id/imgLogo"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:src="@drawable/logo_mark" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:text="DeRootify"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF" />
     </LinearLayout>
 
     <ScrollView
@@ -112,7 +121,7 @@
                     android:background="@drawable/card_outline_gray">
                     <ImageView
                         android:layout_width="match_parent"
-                        android:layout_height="56dp"
+                        android:layout_height="76dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/icon_headset_quest2" />
                     <TextView
@@ -137,7 +146,7 @@
                     android:background="@drawable/card_outline_gray">
                     <ImageView
                         android:layout_width="match_parent"
-                        android:layout_height="56dp"
+                        android:layout_height="76dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/icon_headset_quest3" />
                     <TextView
@@ -169,7 +178,7 @@
                     android:background="@drawable/card_outline_gray">
                     <ImageView
                         android:layout_width="match_parent"
-                        android:layout_height="56dp"
+                        android:layout_height="76dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/icon_headset_quest3s" />
                     <TextView
@@ -194,7 +203,7 @@
                     android:background="@drawable/card_outline_gray">
                     <ImageView
                         android:layout_width="match_parent"
-                        android:layout_height="56dp"
+                        android:layout_height="76dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/icon_headset_questpro" />
                     <TextView
@@ -211,12 +220,16 @@
             <Button
                 android:id="@+id/btnConfirmHeadset"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
                 android:layout_marginTop="18dp"
                 android:background="@drawable/card_ghost_confirm"
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
                 android:textSize="15sp"
+                android:gravity="center"
                 android:text="Confirm" />
         </LinearLayout>
 
@@ -231,12 +244,16 @@
         <Button
             android:id="@+id/btnConfirmTool"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
             android:layout_marginTop="18dp"
             android:background="@drawable/card_ghost_confirm"
             android:textColor="#FFFFFF"
             android:textStyle="bold"
             android:textSize="15sp"
+            android:gravity="center"
             android:visibility="gone"
             android:text="Confirm" />
 

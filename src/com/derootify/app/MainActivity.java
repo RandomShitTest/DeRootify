@@ -5,6 +5,9 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
@@ -144,7 +147,7 @@ public class MainActivity extends Activity {
 
     private static final String GITHUB_REPO = "RandomShitTest/DeRootify";
     private static final String BUILD_BRANCH = "feat/sleek-ui-redesign";
-    private static final String BUILD_TAG = "v1.0.6-beta1";
+    private static final String BUILD_TAG = "v1.0.7-beta1";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -233,21 +236,41 @@ public class MainActivity extends Activity {
         String detected = detectHeadset();
         headsetGroup.setVisibility(View.VISIBLE);
         btnConfirmTool.setVisibility(View.GONE);
+        txtChangeHeadset.setVisibility(View.GONE);
         rootStatus.setText("Select your headset");
         pendingHeadset = detected;
         highlightHeadsetCell(detected);
+        updateConfirmHeadsetText();
     }
 
     private void reopenHeadsetPicker() {
         toolGroup.setVisibility(View.GONE);
         btnConfirmTool.setVisibility(View.GONE);
+        txtChangeTool.setVisibility(View.GONE);
         setupGroup.setVisibility(View.GONE);
         btnClean.setVisibility(View.GONE);
+        txtChangeHeadset.setVisibility(View.GONE);
         pendingHeadset = selectedHeadset;
         headsetGroup.setVisibility(View.VISIBLE);
         rootStatus.setText("Select your headset");
         rootStatus.setTextColor(0xFFFFFFFF);
         highlightHeadsetCell(pendingHeadset);
+        updateConfirmHeadsetText();
+    }
+
+    private void updateConfirmHeadsetText() {
+        setConfirmText(btnConfirmHeadset, pendingHeadset);
+    }
+
+    private void setConfirmText(Button btn, String selection) {
+        if (selection == null) {
+            btn.setText("Confirm");
+            return;
+        }
+        String full = "Confirm\n[ " + selection + " ]";
+        SpannableString s = new SpannableString(full);
+        s.setSpan(new RelativeSizeSpan(0.6f), full.indexOf('\n') + 1, full.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        btn.setText(s);
     }
 
     private LinearLayout cellFor(String label) {
@@ -272,6 +295,7 @@ public class MainActivity extends Activity {
     private void onHeadsetCellTapped(String label) {
         pendingHeadset = label;
         highlightHeadsetCell(label);
+        updateConfirmHeadsetText();
     }
 
     private void onHeadsetConfirmed() {
@@ -286,6 +310,7 @@ public class MainActivity extends Activity {
     private void showToolPicker() {
         setupGroup.setVisibility(View.GONE);
         btnClean.setVisibility(View.GONE);
+        txtChangeTool.setVisibility(View.GONE);
         if (toolGroup.getChildCount() == 0) buildToolCards();
         rootStatus.setText("Select the tool\nyou used to root with");
         rootStatus.setTextColor(0xFFFFFFFF);
@@ -293,6 +318,11 @@ public class MainActivity extends Activity {
         toolGroup.setVisibility(View.VISIBLE);
         btnConfirmTool.setVisibility(View.VISIBLE);
         highlightToolCard(pendingTool);
+        updateConfirmToolText();
+    }
+
+    private void updateConfirmToolText() {
+        setConfirmText(btnConfirmTool, pendingTool);
     }
 
     /** Builds one card per known root tool, 2 per row, so adding more later is just a data change. */
@@ -341,6 +371,7 @@ public class MainActivity extends Activity {
     private void onToolCardTapped(String label) {
         pendingTool = label;
         highlightToolCard(label);
+        updateConfirmToolText();
     }
 
     private void onToolConfirmed() {
