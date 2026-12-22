@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -35,7 +34,7 @@ public class MainActivity extends Activity {
     private static final int REQ_STORAGE = 1001;
     private static final int STEP_DELAY_MS = 650;
 
-    private TextView rootStatus, statusLine, log, footer, toggleDetails, updateBanner, buildInfo;
+    private TextView rootStatus, statusLine, log, footer, toggleDetails, updateBanner, buildInfo, selectionSummary;
     private ProgressBar progress;
     private Button btnClean, btnRecheck, btnOpenManager, btnOpenTiramisu, btnRemoveSelf, btnTryWithoutRoot;
     private Button btnQuest2, btnQuest3, btnQuest3s;
@@ -49,6 +48,7 @@ public class MainActivity extends Activity {
     private String selectedHeadset = null;
     private String selectedTool = null;
     private int accentTapCount = 0;
+    private boolean updateCheckedOnce = false;
 
     // Root managers that have their own "grant superuser to this app" screen.
     // Tiramisu itself is NOT one of these - it's the exploit app, not the su granter.
@@ -136,6 +136,10 @@ public class MainActivity extends Activity {
         updateBanner = (TextView) findViewById(R.id.updateBanner);
         buildInfo = (TextView) findViewById(R.id.buildInfo);
         buildInfo.setText(BUILD_BRANCH + "  \u00b7  " + BUILD_TAG);
+        selectionSummary = (TextView) findViewById(R.id.selectionSummary);
+        selectionSummary.setOnClickListener(v -> {
+            if (!running) showToolPicker();
+        });
 
         btnClean.setOnClickListener(v -> ensurePermissionThenClean());
         btnRecheck.setOnClickListener(v -> checkRoot());
@@ -230,7 +234,7 @@ public class MainActivity extends Activity {
             if (i > 0) lp.setMarginStart(dp4);
             if (i < EXPLOIT_LABELS.length - 1) lp.setMarginEnd(dp4);
             b.setLayoutParams(lp);
-            b.setBackgroundTintList(ColorStateList.valueOf(0xFF2A2F33));
+            b.setBackgroundResource(R.drawable.btn_secondary);
             b.setTextColor(0xFFD9720A);
             b.setTextSize(13);
             b.setAllCaps(true);
@@ -243,9 +247,29 @@ public class MainActivity extends Activity {
     private void onToolSelected(String label) {
         selectedTool = label;
         toolGroup.setVisibility(View.GONE);
+        selectionSummary.setText((selectedHeadset != null ? selectedHeadset + "  \u00b7  " : "")
+                + selectedTool + "   (change tool)");
+        selectionSummary.setVisibility(View.VISIBLE);
         setUpExploitShortcut();
         checkRoot();
-        checkForUpdate();
+        if (!updateCheckedOnce) {
+            updateCheckedOnce = true;
+            checkForUpdate();
+        }
+        if ("RASPSU".equals(label)) {
+            checkSukiSuInstalled();
+        }
+    }
+
+    /** RASPSU is supposed to install SukiSU Nova as its manager - sanity-check that it did. */
+    private void checkSukiSuInstalled() {
+        try {
+            getPackageManager().getApplicationInfo("com.sukisu.nova", 0);
+        } catch (PackageManager.NameNotFoundException e) {
+            Toast.makeText(this,
+                    "SukiSU Nova not found yet - give RASPSU a moment to finish installing it, then recheck root",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private int dpToPx(int dp) {
