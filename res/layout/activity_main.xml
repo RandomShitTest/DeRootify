@@ -424,6 +424,19 @@
             android:visibility="gone"
             android:text="Remove DeRootify too" />
 
+        <!-- Hidden until the logo is tapped 7 times. Gated behind warning pages because it
+             wipes the whole /data/local/tmp directory, not just DeRootify's known files. -->
+        <Button
+            android:id="@+id/btnNukeTmp"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/btn_danger"
+            android:textColor="#E57373"
+            android:textSize="13sp"
+            android:visibility="gone"
+            android:text="Force-wipe /data/local/tmp (last resort)" />
+
     </LinearLayout>
     </ScrollView>
 

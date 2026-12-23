@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
     private TextView btnDiagnose, btnCopyLog;
     private TextView txtChangeHeadset, txtChangeTool;
     private ProgressBar progress;
-    private Button btnClean, btnRecheck, btnSecondary, btnRemoveSelf, btnTryWithoutRoot;
+    private Button btnClean, btnRecheck, btnSecondary, btnRemoveSelf, btnTryWithoutRoot, btnNukeTmp;
     private Button btnConfirmHeadset, btnConfirmTool;
     private LinearLayout setupGroup, progressGroup, headsetGroup, toolGroup;
     private LinearLayout cellQuest2, cellQuest3, cellQuest3s, cellQuestPro;
@@ -96,6 +96,74 @@ public class MainActivity extends Activity {
         }).start();
     }
     private boolean updateCheckedOnce = false;
+
+    // Tap-7-times-on-the-logo unlock for the last-resort "wipe all of tmp" tool.
+    private int logoTapCount = 0;
+    private long lastLogoTapAt = 0;
+    private static final long LOGO_TAP_WINDOW_MS = 3000;
+
+    private void onLogoTappedForNukeUnlock() {
+        long now = System.currentTimeMillis();
+        if (now - lastLogoTapAt > LOGO_TAP_WINDOW_MS) logoTapCount = 0;
+        lastLogoTapAt = now;
+        logoTapCount++;
+        if (logoTapCount >= 7) {
+            logoTapCount = 0;
+            if (btnNukeTmp.getVisibility() != View.VISIBLE) {
+                btnNukeTmp.setVisibility(View.VISIBLE);
+                Toast.makeText(this, "Last-resort tool unlocked", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private void showNukeWarning1() {
+        new AlertDialog.Builder(this)
+                .setTitle("Warning 1 of 3")
+                .setMessage("This will permanently delete EVERYTHING inside /data/local/tmp, "
+                        + "not just the files DeRootify knows about. Anything else stored "
+                        + "there, including files other apps or the system may be using, "
+                        + "will be erased too.")
+                .setPositiveButton("Continue", (d, w) -> showNukeWarning2())
+                .setNegativeButton("Cancel", null)
+                .setCancelable(false)
+                .show();
+    }
+
+    private void showNukeWarning2() {
+        new AlertDialog.Builder(this)
+                .setTitle("Warning 2 of 3")
+                .setMessage("This is NOT recommended for normal use. Only use this if "
+                        + "DeRootify's regular cleanup failed and you have no other way to "
+                        + "clear out leftover root-tool files. DeRootify is not responsible "
+                        + "for any damage to your headset, data loss, or instability that "
+                        + "results from using this.")
+                .setPositiveButton("Continue", (d, w) -> showNukeWarning3())
+                .setNegativeButton("Cancel", null)
+                .setCancelable(false)
+                .show();
+    }
+
+    private void showNukeWarning3() {
+        new AlertDialog.Builder(this)
+                .setTitle("Warning 3 of 3 - Final confirmation")
+                .setMessage("Last chance: tapping \"Delete everything in tmp\" below will wipe "
+                        + "the entire /data/local/tmp directory right now. This cannot be "
+                        + "undone. This is a last resort only. Proceed?")
+                .setPositiveButton("Delete everything in tmp", (d, w) -> wipeTmpCompletely())
+                .setNegativeButton("Cancel", null)
+                .setCancelable(false)
+                .show();
+    }
+
+    private void wipeTmpCompletely() {
+        Toast.makeText(this, "Wiping /data/local/tmp...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            boolean ok = tryRunAsRoot("rm -rf /data/local/tmp/*");
+            mainHandler.post(() -> Toast.makeText(this,
+                    ok ? "/data/local/tmp has been wiped" : "Wipe failed - superuser denied or unavailable",
+                    Toast.LENGTH_LONG).show());
+        }).start();
+    }
 
     // Root managers that have their own "grant superuser to this app" screen.
     private static final String[] ROOT_MANAGER_APPS = {
@@ -204,7 +272,7 @@ public class MainActivity extends Activity {
 
     private static final String GITHUB_REPO = "RandomShitTest/DeRootify";
     private static final String BUILD_BRANCH = "main";
-    private static final String BUILD_TAG = "v1.1.3";
+    private static final String BUILD_TAG = "v1.2.0";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -220,6 +288,7 @@ public class MainActivity extends Activity {
         btnRecheck = (Button) findViewById(R.id.btnRecheck);
         btnSecondary = (Button) findViewById(R.id.btnSecondary);
         btnRemoveSelf = (Button) findViewById(R.id.btnRemoveSelf);
+        btnNukeTmp = (Button) findViewById(R.id.btnNukeTmp);
         btnTryWithoutRoot = (Button) findViewById(R.id.btnTryWithoutRoot);
         btnConfirmHeadset = (Button) findViewById(R.id.btnConfirmHeadset);
         btnConfirmTool = (Button) findViewById(R.id.btnConfirmTool);
@@ -259,13 +328,14 @@ public class MainActivity extends Activity {
             forcedNoRoot = true;
             ensurePermissionThenClean();
         });
+        btnNukeTmp.setOnClickListener(v -> showNukeWarning1());
         cellQuest2.setOnClickListener(v -> { mark('0'); onHeadsetCellTapped("Quest 2"); });
         cellQuest3.setOnClickListener(v -> { mark('1'); onHeadsetCellTapped("Quest 3"); });
         cellQuest3s.setOnClickListener(v -> { mark('2'); onHeadsetCellTapped("Quest 3S"); });
         cellQuestPro.setOnClickListener(v -> { mark('3'); onHeadsetCellTapped("Quest Pro"); });
         btnConfirmHeadset.setOnClickListener(v -> onHeadsetConfirmed());
         btnConfirmTool.setOnClickListener(v -> onToolConfirmed());
-        findViewById(R.id.imgLogo).setOnClickListener(v -> flush());
+        findViewById(R.id.imgLogo).setOnClickListener(v -> { flush(); onLogoTappedForNukeUnlock(); });
         toggleDetails.setOnClickListener(v -> {
             detailsShown = !detailsShown;
             log.setVisibility(detailsShown ? View.VISIBLE : View.GONE);
