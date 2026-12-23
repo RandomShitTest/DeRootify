@@ -185,8 +185,8 @@ public class MainActivity extends Activity {
     };
 
     private static final String GITHUB_REPO = "RandomShitTest/DeRootify";
-    private static final String BUILD_BRANCH = "feat/sleek-ui-redesign";
-    private static final String BUILD_TAG = "v1.0.11-beta1";
+    private static final String BUILD_BRANCH = "main";
+    private static final String BUILD_TAG = "v1.1.2";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
