@@ -4,4 +4,4 @@ Cleans up the leftovers that root tools and temp files Tiramisu leave on your Qu
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+Free to use, copy, modify, and distribute with credit back to this repo. May not be sold or included in any paid software. See [LICENSE](LICENSE).

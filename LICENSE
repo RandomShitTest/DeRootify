@@ -1,16 +1,32 @@
-MIT License
+DeRootify Attribution-NonCommercial License
 
 Copyright (c) 2026 RandomShitTest
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This license applies to all code, assets, and built releases (APKs and any
+other distributed builds) in this repository.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to use,
+copy, modify, and distribute the Software, subject to the following
+conditions:
+
+1. Attribution — Any use, copy, modification, or distribution of the
+   Software, in whole or in part, and any derivative work based on it, must
+   credit the original repository (https://github.com/RandomShitTest/DeRootify)
+   as the source. This credit must be included in any distributed copy,
+   fork, build, or derivative work, and must not be removed or obscured.
+
+2. No Sale — The Software, in whole or in part, may not be sold. This
+   includes selling copies or builds of it as-is, and selling modified or
+   derivative versions of it.
+
+3. No Paid Software — The Software, in whole or in part, may not be
+   incorporated into, bundled with, or used as part of any software,
+   product, or service that is sold, requires payment, or is offered under
+   a paywall, subscription, or other paid-access model.
+
+These conditions apply to all copies or substantial portions of the
+Software, including compiled builds, forks, and derivative works.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
