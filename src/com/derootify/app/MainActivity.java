@@ -158,7 +158,7 @@ public class MainActivity extends Activity {
     private void wipeTmpCompletely() {
         Toast.makeText(this, "Wiping /data/local/tmp...", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            boolean ok = tryRunAsRoot("rm -rf /data/local/tmp/*");
+            boolean ok = tryRunAsRoot("find /data/local/tmp -mindepth 1 -exec rm -rf {} +");
             mainHandler.post(() -> Toast.makeText(this,
                     ok ? "/data/local/tmp has been wiped" : "Wipe failed - superuser denied or unavailable",
                     Toast.LENGTH_LONG).show());
