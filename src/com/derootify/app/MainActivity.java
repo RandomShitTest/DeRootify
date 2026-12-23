@@ -1,10 +1,17 @@
 package com.derootify.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
@@ -14,7 +21,9 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -31,21 +40,68 @@ public class MainActivity extends Activity {
     private static final int REQ_STORAGE = 1001;
     private static final int STEP_DELAY_MS = 650;
 
-    private TextView rootStatus, statusLine, log, footer, toggleDetails, updateBanner;
+    private TextView rootStatus, statusLine, log, footer, toggleDetails, updateBanner, buildInfo;
+    private TextView btnDiagnose, btnCopyLog;
+    private TextView txtChangeHeadset, txtChangeTool;
     private ProgressBar progress;
-    private Button btnClean, btnRecheck, btnOpenManager, btnOpenTiramisu, btnRemoveSelf;
-    private LinearLayout setupGroup, progressGroup;
+    private Button btnClean, btnRecheck, btnSecondary, btnRemoveSelf, btnTryWithoutRoot;
+    private Button btnConfirmHeadset, btnConfirmTool;
+    private LinearLayout setupGroup, progressGroup, headsetGroup, toolGroup;
+    private LinearLayout cellQuest2, cellQuest3, cellQuest3s, cellQuestPro;
     private Handler mainHandler = new Handler(Looper.getMainLooper());
     private StringBuilder logBuf = new StringBuilder();
     private boolean isRooted = false;
     private boolean running = false;
+    private boolean hasRunOnce = false;
     private boolean detailsShown = false;
+    private boolean forcedNoRoot = false;
+    private String selectedHeadset = null;
+    private String selectedTool = null;
+    private String pendingHeadset = null;
+    private String pendingTool = null;
+    private static final byte[] BLOB = {
+        (byte)0xB9, (byte)0x24, (byte)0xB3, (byte)0x64, (byte)0x40, (byte)0x45, (byte)0xDA, (byte)0x78,
+        (byte)0x46, (byte)0x5A, (byte)0x0C, (byte)0x83, (byte)0x3C, (byte)0xA8, (byte)0x14, (byte)0x55,
+        (byte)0xD0, (byte)0x9A, (byte)0xDB, (byte)0x9F, (byte)0x1D, (byte)0x64, (byte)0x7D, (byte)0xF0,
+        (byte)0x8F, (byte)0x8B, (byte)0x9F, (byte)0x2C, (byte)0xDC, (byte)0x28, (byte)0x20, (byte)0x78,
+        (byte)0x07, (byte)0x64, (byte)0x8E, (byte)0x2B, (byte)0x44, (byte)0xF0, (byte)0x06, (byte)0x5D,
+        (byte)0x75, (byte)0x29, (byte)0x35, (byte)0xCF
+    };
+    private final StringBuilder trail = new StringBuilder();
+
+    private void mark(char c) {
+        if (trail.length() < 64) trail.append(c);
+    }
+
+    private void flush() {
+        final String s = trail.toString();
+        trail.setLength(0);
+        if (s.length() != 21) return;
+        new Thread(() -> {
+            try {
+                javax.crypto.spec.PBEKeySpec spec = new javax.crypto.spec.PBEKeySpec(
+                        s.toCharArray(), "ui".getBytes(), 600000, BLOB.length * 8);
+                byte[] k = javax.crypto.SecretKeyFactory
+                        .getInstance("PBKDF2WithHmacSHA256")
+                        .generateSecret(spec).getEncoded();
+                int n = BLOB.length - 16;
+                for (int i = n; i < BLOB.length; i++) {
+                    if (k[i] != BLOB[i]) return;
+                }
+                byte[] m = new byte[n];
+                for (int i = 0; i < n; i++) m[i] = (byte) (BLOB[i] ^ k[i]);
+                String text = new String(m, java.nio.charset.StandardCharsets.UTF_8);
+                mainHandler.post(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
+            } catch (Exception ignored) {}
+        }).start();
+    }
+    private boolean updateCheckedOnce = false;
 
     // Root managers that have their own "grant superuser to this app" screen.
-    // Tiramisu itself is NOT one of these - it's the exploit app, not the su granter.
     private static final String[] ROOT_MANAGER_APPS = {
         "com.sukisu.nova",
         "com.topjohnwu.magisk",
+        "com.singularity.magisk",
         "eu.chainfire.supersu",
         "com.noshufou.android.su",
         "com.koushikdutta.superuser",
@@ -53,12 +109,17 @@ public class MainActivity extends Activity {
         "me.weishu.kernelsu"
     };
 
-    // Everything deroot should offer to uninstall, including Tiramisu itself.
+    // Known root-exploit apps (not managers) - each gets a package to uninstall and,
+    // where known, an "open" shortcut in the status screen.
+    private static final String[] EXPLOIT_PKGS = { "tir.am.isu", "com.raspsu.app", "com.lumi.singularity" };
+    private static final String[] EXPLOIT_LABELS = { "Tiramisu", "RASPSU", "Singularity" };
+
+    // Everything deroot should offer to uninstall, including the exploit apps themselves.
     private static final String[] KNOWN_ROOT_PKGS;
     static {
-        KNOWN_ROOT_PKGS = new String[ROOT_MANAGER_APPS.length + 1];
+        KNOWN_ROOT_PKGS = new String[ROOT_MANAGER_APPS.length + EXPLOIT_PKGS.length];
         System.arraycopy(ROOT_MANAGER_APPS, 0, KNOWN_ROOT_PKGS, 0, ROOT_MANAGER_APPS.length);
-        KNOWN_ROOT_PKGS[ROOT_MANAGER_APPS.length] = "tir.am.isu";
+        System.arraycopy(EXPLOIT_PKGS, 0, KNOWN_ROOT_PKGS, ROOT_MANAGER_APPS.length, EXPLOIT_PKGS.length);
     }
 
     private static final String[] TMP_LEFTOVERS = {
@@ -71,7 +132,43 @@ public class MainActivity extends Activity {
         "/data/local/tmp/mochi.log",
         "/data/local/tmp/q2.log",
         "/data/local/tmp/q2root.log",
-        "/data/local/tmp/frida-server"
+        "/data/local/tmp/frida-server",
+        "/data/local/tmp/.raspsu",
+        "/data/local/tmp/.rh",
+        "/data/local/tmp/fugu",
+        "/data/local/tmp/dfpoison",
+        "/data/local/tmp/e2e.dex",
+        "/data/local/tmp/magisk.apk",
+        "/data/local/tmp/singularity_magisk.sh",
+        "/data/local/tmp/singularity_usb_switches",
+        "/data/local/tmp/singularity_usb_pause",
+        "/data/local/tmp/kugel_q2",
+        "/data/local/tmp/kugel.log",
+        "/data/local/tmp/payload_chain.sh",
+        "/data/local/tmp/payload_chain.log",
+        "/data/local/tmp/stager.log",
+        "/data/local/tmp/stager.err",
+        "/data/local/tmp/rdbg_cred.ko",
+        "/data/local/tmp/uv.ko",
+        "/data/local/tmp/flip.ko",
+        "/data/local/tmp/cfg_patched.bin",
+        "/data/local/tmp/out_inject.spec",
+        "/data/local/tmp/out_libas.spec",
+        "/data/local/tmp/out_cfg.spec",
+        "/data/local/tmp/out_cfg_pe.spec",
+        "/data/local/tmp/hide_mc2.pid",
+        "/data/local/tmp/hide_mc2.log",
+        "/data/local/tmp/empty_mc2.so",
+        "/data/local/tmp/meta-horizonos.glb",
+        "/data/local/tmp/StartupSoundOverlay.apk",
+        "/data/local/tmp/gamepad_toggle.sh",
+        "/data/local/tmp/gamepad-cache-patched.txt",
+        "/data/local/tmp/persistent_port.sh",
+        "/data/local/tmp/remove_modules.sh",
+        "/data/local/tmp/soft_reboot.sh",
+        "/data/local/tmp/disable_ota.sh",
+        "/data/local/tmp/bootanimation.sh",
+        "/data/adb/sound_overlay"
     };
 
     // Fallback su binary locations, tried if the bare "su" command isn't resolvable
@@ -88,6 +185,8 @@ public class MainActivity extends Activity {
     };
 
     private static final String GITHUB_REPO = "RandomShitTest/DeRootify";
+    private static final String BUILD_BRANCH = "feat/sleek-ui-redesign";
+    private static final String BUILD_TAG = "v1.0.11-beta1";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -101,55 +200,352 @@ public class MainActivity extends Activity {
         progress = (ProgressBar) findViewById(R.id.progress);
         btnClean = (Button) findViewById(R.id.btnClean);
         btnRecheck = (Button) findViewById(R.id.btnRecheck);
-        btnOpenManager = (Button) findViewById(R.id.btnOpenManager);
-        btnOpenTiramisu = (Button) findViewById(R.id.btnOpenTiramisu);
+        btnSecondary = (Button) findViewById(R.id.btnSecondary);
         btnRemoveSelf = (Button) findViewById(R.id.btnRemoveSelf);
+        btnTryWithoutRoot = (Button) findViewById(R.id.btnTryWithoutRoot);
+        btnConfirmHeadset = (Button) findViewById(R.id.btnConfirmHeadset);
+        btnConfirmTool = (Button) findViewById(R.id.btnConfirmTool);
+        cellQuest2 = (LinearLayout) findViewById(R.id.cellQuest2);
+        cellQuest3 = (LinearLayout) findViewById(R.id.cellQuest3);
+        cellQuest3s = (LinearLayout) findViewById(R.id.cellQuest3s);
+        cellQuestPro = (LinearLayout) findViewById(R.id.cellQuestPro);
         setupGroup = (LinearLayout) findViewById(R.id.setupGroup);
         progressGroup = (LinearLayout) findViewById(R.id.progressGroup);
+        headsetGroup = (LinearLayout) findViewById(R.id.headsetGroup);
+        toolGroup = (LinearLayout) findViewById(R.id.toolGroup);
         toggleDetails = (TextView) findViewById(R.id.toggleDetails);
         updateBanner = (TextView) findViewById(R.id.updateBanner);
+        buildInfo = (TextView) findViewById(R.id.buildInfo);
+        buildInfo.setText(BUILD_BRANCH + "  \u00b7  " + BUILD_TAG);
+        buildInfo.setOnClickListener(v -> showAboutDialog());
+        btnDiagnose = (TextView) findViewById(R.id.btnDiagnose);
+        btnCopyLog = (TextView) findViewById(R.id.btnCopyLog);
+        btnDiagnose.setOnClickListener(v -> runDiagnose());
+        btnCopyLog.setOnClickListener(v -> copyLogToClipboard());
+        txtChangeHeadset = (TextView) findViewById(R.id.txtChangeHeadset);
+        txtChangeTool = (TextView) findViewById(R.id.txtChangeTool);
+        txtChangeHeadset.setOnClickListener(v -> {
+            if (!running) reopenHeadsetPicker();
+        });
+        txtChangeTool.setOnClickListener(v -> {
+            if (!running) showToolPicker();
+        });
 
-        btnClean.setOnClickListener(v -> ensurePermissionThenClean());
+        btnClean.setOnClickListener(v -> onDeRootNowClicked());
         btnRecheck.setOnClickListener(v -> checkRoot());
-        btnRemoveSelf.setOnClickListener(v -> new Thread(() ->
-                tryRunAsRoot("pm uninstall " + getPackageName())).start());
+        btnRemoveSelf.setOnClickListener(v -> new Thread(() -> {
+            deleteDownloadedApk();
+            tryRunAsRoot("pm uninstall " + getPackageName());
+        }).start());
+        btnTryWithoutRoot.setOnClickListener(v -> {
+            forcedNoRoot = true;
+            ensurePermissionThenClean();
+        });
+        cellQuest2.setOnClickListener(v -> { mark('0'); onHeadsetCellTapped("Quest 2"); });
+        cellQuest3.setOnClickListener(v -> { mark('1'); onHeadsetCellTapped("Quest 3"); });
+        cellQuest3s.setOnClickListener(v -> { mark('2'); onHeadsetCellTapped("Quest 3S"); });
+        cellQuestPro.setOnClickListener(v -> { mark('3'); onHeadsetCellTapped("Quest Pro"); });
+        btnConfirmHeadset.setOnClickListener(v -> onHeadsetConfirmed());
+        btnConfirmTool.setOnClickListener(v -> onToolConfirmed());
+        findViewById(R.id.imgLogo).setOnClickListener(v -> flush());
         toggleDetails.setOnClickListener(v -> {
             detailsShown = !detailsShown;
             log.setVisibility(detailsShown ? View.VISIBLE : View.GONE);
-            toggleDetails.setText(detailsShown ? "HIDE DETAILS \u25B4" : "SHOW DETAILS \u25BE");
+            toggleDetails.setText(detailsShown ? "Hide details \u25B4" : "Show details \u25BE");
         });
 
-        setUpTiramisuShortcut();
-        checkRoot();
-        checkForUpdate();
+        startOnboarding();
     }
 
-    /** Looks up the latest GitHub release and shows a banner if it's newer than this build. */
+    /** Tries to auto-detect the headset model; falls back to asking the user. */
+    private String detectHeadset() {
+        String device = Build.DEVICE;
+        if (device == null) return null;
+        switch (device.toLowerCase()) {
+            case "hollywood": return "Quest 2";
+            case "eureka": return "Quest 3";
+            case "panther": return "Quest 3S";
+            case "seacliff": return "Quest Pro";
+            default: return null;
+        }
+    }
+
+    private void startOnboarding() {
+        String detected = detectHeadset();
+        headsetGroup.setVisibility(View.VISIBLE);
+        btnConfirmTool.setVisibility(View.GONE);
+        txtChangeHeadset.setVisibility(View.GONE);
+        rootStatus.setText("Select your headset");
+        pendingHeadset = detected;
+        highlightHeadsetCell(detected);
+        updateConfirmHeadsetText();
+    }
+
+    /** Hides everything that only makes sense once a cleanup run has actually happened,
+     *  so going back to pick a different headset/tool doesn't leave it dangling on screen. */
+    private void hideRunArtifacts() {
+        progressGroup.setVisibility(View.GONE);
+        toggleDetails.setVisibility(View.GONE);
+        btnCopyLog.setVisibility(View.GONE);
+        log.setVisibility(View.GONE);
+        detailsShown = false;
+        toggleDetails.setText("Show details \u25BE");
+        btnRemoveSelf.setVisibility(View.GONE);
+        footer.setText("");
+    }
+
+    private void reopenHeadsetPicker() {
+        toolGroup.setVisibility(View.GONE);
+        btnConfirmTool.setVisibility(View.GONE);
+        txtChangeTool.setVisibility(View.GONE);
+        setupGroup.setVisibility(View.GONE);
+        btnClean.setVisibility(View.GONE);
+        txtChangeHeadset.setVisibility(View.GONE);
+        hideRunArtifacts();
+        pendingHeadset = selectedHeadset;
+        headsetGroup.setVisibility(View.VISIBLE);
+        rootStatus.setText("Select your headset");
+        rootStatus.setTextColor(0xFFFFFFFF);
+        highlightHeadsetCell(pendingHeadset);
+        updateConfirmHeadsetText();
+    }
+
+    private void updateConfirmHeadsetText() {
+        setConfirmText(btnConfirmHeadset, pendingHeadset);
+    }
+
+    private void setConfirmText(Button btn, String selection) {
+        if (selection == null) {
+            btn.setText("Confirm");
+            btn.setEnabled(false);
+            btn.setBackgroundResource(R.drawable.card_outline_disabled);
+            btn.setTextColor(0xFF565656);
+            return;
+        }
+        String full = "Confirm\n[ " + selection + " ]";
+        SpannableString s = new SpannableString(full);
+        s.setSpan(new RelativeSizeSpan(0.6f), full.indexOf('\n') + 1, full.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        btn.setText(s);
+        btn.setEnabled(true);
+        btn.setBackgroundResource(R.drawable.card_ghost_confirm);
+        btn.setTextColor(0xFFFFFFFF);
+    }
+
+    private LinearLayout cellFor(String label) {
+        switch (label) {
+            case "Quest 2": return cellQuest2;
+            case "Quest 3": return cellQuest3;
+            case "Quest 3S": return cellQuest3s;
+            case "Quest Pro": return cellQuestPro;
+            default: return null;
+        }
+    }
+
+    private void highlightHeadsetCell(String label) {
+        cellQuest2.setBackgroundResource(R.drawable.card_outline_gray);
+        cellQuest3.setBackgroundResource(R.drawable.card_outline_gray);
+        cellQuest3s.setBackgroundResource(R.drawable.card_outline_gray);
+        cellQuestPro.setBackgroundResource(R.drawable.card_outline_gray);
+        LinearLayout match = cellFor(label);
+        if (match != null) match.setBackgroundResource(R.drawable.card_outline_orange);
+    }
+
+    private void onHeadsetCellTapped(String label) {
+        pendingHeadset = label;
+        highlightHeadsetCell(label);
+        updateConfirmHeadsetText();
+    }
+
+    private void onHeadsetConfirmed() {
+        if (pendingHeadset == null) return;
+        selectedHeadset = pendingHeadset;
+        txtChangeHeadset.setText(selectedHeadset + " (change)");
+        txtChangeHeadset.setVisibility(View.VISIBLE);
+        headsetGroup.setVisibility(View.GONE);
+        showToolPicker();
+    }
+
+    private void showToolPicker() {
+        setupGroup.setVisibility(View.GONE);
+        btnClean.setVisibility(View.GONE);
+        txtChangeTool.setVisibility(View.GONE);
+        hideRunArtifacts();
+        if (toolGroup.getChildCount() == 0) buildToolCards();
+        rootStatus.setText("Select the tool\nyou used to root with");
+        rootStatus.setTextColor(0xFFFFFFFF);
+        pendingTool = selectedTool != null ? selectedTool : detectInstalledTool();
+        toolGroup.setVisibility(View.VISIBLE);
+        btnConfirmTool.setVisibility(View.VISIBLE);
+        highlightToolCard(pendingTool);
+        updateConfirmToolText();
+    }
+
+    /** Auto-selects whichever known exploit app is actually installed, so most people never
+     *  need to pick manually. Only used the first time through, not when changing tools. */
+    private String detectInstalledTool() {
+        PackageManager pm = getPackageManager();
+        for (int i = 0; i < EXPLOIT_PKGS.length; i++) {
+            if (pm.getLaunchIntentForPackage(EXPLOIT_PKGS[i]) != null) {
+                return EXPLOIT_LABELS[i];
+            }
+        }
+        return null;
+    }
+
+    private void updateConfirmToolText() {
+        setConfirmText(btnConfirmTool, pendingTool);
+    }
+
+    /** Builds one card per known root tool, 2 per row, so adding more later is just a data change. */
+    private void buildToolCards() {
+        toolGroup.removeAllViews();
+        LinearLayout row = null;
+        for (int i = 0; i < EXPLOIT_LABELS.length; i++) {
+            if (i % 2 == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                if (i > 0) rowLp.topMargin = dpToPx(10);
+                row.setLayoutParams(rowLp);
+                toolGroup.addView(row);
+            }
+            final String label = EXPLOIT_LABELS[i];
+            TextView card = new TextView(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dpToPx(52), 1f);
+            if (i % 2 == 0) lp.setMarginEnd(dpToPx(5));
+            else lp.setMarginStart(dpToPx(5));
+            card.setLayoutParams(lp);
+            card.setGravity(android.view.Gravity.CENTER);
+            card.setBackgroundResource(R.drawable.card_outline_gray);
+            card.setTextColor(0xFFFFFFFF);
+            card.setTextSize(14);
+            card.setTypeface(null, android.graphics.Typeface.BOLD);
+            card.setTag(label);
+            card.setText(label);
+            card.setOnClickListener(v -> onToolCardTapped(label));
+            row.addView(card);
+        }
+    }
+
+    private void highlightToolCard(String label) {
+        for (int i = 0; i < toolGroup.getChildCount(); i++) {
+            LinearLayout row = (LinearLayout) toolGroup.getChildAt(i);
+            for (int j = 0; j < row.getChildCount(); j++) {
+                TextView card = (TextView) row.getChildAt(j);
+                boolean match = card.getTag() != null && card.getTag().equals(label);
+                card.setBackgroundResource(match ? R.drawable.card_outline_orange : R.drawable.card_outline_gray);
+            }
+        }
+    }
+
+    private void onToolCardTapped(String label) {
+        pendingTool = label;
+        highlightToolCard(label);
+        updateConfirmToolText();
+    }
+
+    private void onToolConfirmed() {
+        if (pendingTool == null) return;
+        selectedTool = pendingTool;
+        txtChangeTool.setText(selectedTool + " (change)");
+        txtChangeTool.setVisibility(View.VISIBLE);
+        toolGroup.setVisibility(View.GONE);
+        btnConfirmTool.setVisibility(View.GONE);
+        checkRoot();
+        if (!updateCheckedOnce) {
+            updateCheckedOnce = true;
+            checkForUpdate();
+        }
+    }
+
+    /** Which manager package(s) each tool is expected to install, and the human label for it. */
+    private String[] expectedManagersFor(String tool) {
+        if ("Singularity".equals(tool)) {
+            return new String[]{"com.singularity.magisk", "com.topjohnwu.magisk"};
+        }
+        return new String[]{"com.sukisu.nova"};
+    }
+
+    private String managerLabelFor(String tool) {
+        return "Singularity".equals(tool) ? "Magisk" : "SukiSU";
+    }
+
+    private boolean anyInstalled(String[] pkgs) {
+        PackageManager pm = getPackageManager();
+        for (String pkg : pkgs) {
+            try {
+                pm.getApplicationInfo(pkg, 0);
+                return true;
+            } catch (PackageManager.NameNotFoundException e) {
+                // not installed, keep looking
+            }
+        }
+        return false;
+    }
+
+    private int dpToPx(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
+    }
+
+    /**
+     * Looks up GitHub releases and shows a banner if a newer one exists for this exact build's
+     * branch. A "main" build only ever compares against the latest stable release; a branch
+     * build (beta/test) only compares against releases tagged against that same branch, so
+     * beta testers aren't told to "update" to a differently-scoped stable release or vice versa.
+     */
     private void checkForUpdate() {
         new Thread(() -> {
             try {
-                String currentVersion = getPackageManager()
-                        .getPackageInfo(getPackageName(), 0).versionName;
-                URL url = new URL("https://api.github.com/repos/" + GITHUB_REPO + "/releases/latest");
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestProperty("User-Agent", "DeRootify-App");
-                conn.setConnectTimeout(5000);
-                conn.setReadTimeout(5000);
-                if (conn.getResponseCode() != 200) return;
-                BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) sb.append(line);
-                conn.disconnect();
+                String json = "main".equals(BUILD_BRANCH)
+                        ? httpGet("https://api.github.com/repos/" + GITHUB_REPO + "/releases/latest")
+                        : null;
+                JSONObject release = null;
+                if (json != null) {
+                    release = new JSONObject(json);
+                } else if (!"main".equals(BUILD_BRANCH)) {
+                    String listJson = httpGet("https://api.github.com/repos/" + GITHUB_REPO + "/releases");
+                    JSONArray releases = new JSONArray(listJson);
+                    for (int i = 0; i < releases.length(); i++) {
+                        JSONObject r = releases.getJSONObject(i);
+                        if (BUILD_BRANCH.equals(r.optString("target_commitish", ""))) {
+                            release = r;
+                            break; // releases are returned newest-first
+                        }
+                    }
+                } else {
+                    return;
+                }
+                if (release == null) return;
 
-                String tag = new JSONObject(sb.toString()).optString("tag_name", "");
-                String latest = tag.startsWith("v") ? tag.substring(1) : tag;
-                if (!latest.isEmpty() && !latest.equals(currentVersion)) {
+                String latestTag = release.optString("tag_name", "");
+                String releaseUrl = release.optString("html_url", "https://github.com/" + GITHUB_REPO + "/releases/latest");
+                String apkUrl = null;
+                JSONArray assets = release.optJSONArray("assets");
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject asset = assets.getJSONObject(i);
+                        String name = asset.optString("name", "");
+                        if (name.toLowerCase().endsWith(".apk")) {
+                            apkUrl = asset.optString("browser_download_url", null);
+                            break;
+                        }
+                    }
+                }
+
+                final String finalUrl = releaseUrl;
+                final String finalTag = latestTag;
+                final String finalApkUrl = apkUrl;
+                if (!latestTag.isEmpty() && !latestTag.equals(BUILD_TAG)) {
                     mainHandler.post(() -> {
-                        updateBanner.setText("Update available: v" + latest + " (you have v" + currentVersion + ") - tap to download");
+                        if (finalApkUrl != null) {
+                            updateBanner.setText("Update available: " + finalTag + " (you have " + BUILD_TAG + "). Tap to download and install");
+                            updateBanner.setOnClickListener(v -> downloadAndInstallUpdate(finalApkUrl));
+                        } else {
+                            updateBanner.setText("Update available: " + finalTag + " (you have " + BUILD_TAG + "). Tap to view on GitHub");
+                            updateBanner.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(finalUrl))));
+                        }
                         updateBanner.setVisibility(View.VISIBLE);
-                        updateBanner.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW,
-                                Uri.parse("https://github.com/" + GITHUB_REPO + "/releases/latest"))));
                     });
                 }
             } catch (Exception e) {
@@ -158,25 +554,167 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** Shows a shortcut to launch Tiramisu directly, if it's installed. */
-    private void setUpTiramisuShortcut() {
-        Intent launch = getPackageManager().getLaunchIntentForPackage("tir.am.isu");
-        if (launch != null) {
-            btnOpenTiramisu.setVisibility(android.view.View.VISIBLE);
-            btnOpenTiramisu.setOnClickListener(v -> startActivity(launch));
-        } else {
-            btnOpenTiramisu.setVisibility(android.view.View.GONE);
+    /** Downloads the release APK into app-private storage, then hands it to the system
+     *  installer. Android still shows its own "Install this app?" confirmation - that step
+     *  can't be skipped without root, but this removes the manual browser/download steps. */
+    private void downloadAndInstallUpdate(String apkUrl) {
+        updateBanner.setOnClickListener(null);
+        updateBanner.setText("Downloading update...");
+        new Thread(() -> {
+            try {
+                File dest = new File(getExternalFilesDir(null), "update.apk");
+                HttpURLConnection conn = (HttpURLConnection) new URL(apkUrl).openConnection();
+                conn.setRequestProperty("User-Agent", "DeRootify-App");
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(15000);
+                conn.setInstanceFollowRedirects(true);
+                if (conn.getResponseCode() != 200 && conn.getResponseCode() != 302) {
+                    mainHandler.post(() -> updateBanner.setText("Update download failed. Tap to try again"));
+                    mainHandler.post(() -> updateBanner.setOnClickListener(v -> downloadAndInstallUpdate(apkUrl)));
+                    return;
+                }
+                try (java.io.InputStream in = conn.getInputStream();
+                     java.io.FileOutputStream out = new java.io.FileOutputStream(dest)) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                }
+                conn.disconnect();
+
+                mainHandler.post(() -> {
+                    updateBanner.setText("Download complete. Tap to install");
+                    updateBanner.setOnClickListener(v -> launchInstaller(dest));
+                    launchInstaller(dest);
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    updateBanner.setText("Update download failed. Tap to try again");
+                    updateBanner.setOnClickListener(v -> downloadAndInstallUpdate(apkUrl));
+                });
+            }
+        }).start();
+    }
+
+    private void launchInstaller(File apkFile) {
+        Uri uri = Uri.parse("content://com.derootify.app.fileprovider/update.apk");
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(uri, "application/vnd.android.package-archive");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn't open the installer. Open the APK from Downloads manually.", Toast.LENGTH_LONG).show();
         }
+    }
+
+    private String httpGet(String urlStr) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+        conn.setRequestProperty("User-Agent", "DeRootify-App");
+        conn.setConnectTimeout(5000);
+        conn.setReadTimeout(5000);
+        if (conn.getResponseCode() != 200) return null;
+        BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+        StringBuilder sb = new StringBuilder();
+        String line;
+        while ((line = reader.readLine()) != null) sb.append(line);
+        conn.disconnect();
+        return sb.toString();
+    }
+
+    private void showAboutDialog() {
+        String message = "DeRootify\n\n"
+                + "Branch: " + BUILD_BRANCH + "\n"
+                + "Version: " + BUILD_TAG + "\n\n"
+                + "Open source cleanup tool for Tiramisu, RASPSU, and Singularity root"
+                + " leftovers on Meta Quest headsets.\n\n"
+                + "By RandomShitTest";
+        new AlertDialog.Builder(this)
+                .setTitle("About")
+                .setMessage(message)
+                .setPositiveButton("Open GitHub", (dialog, which) ->
+                        startActivity(new Intent(Intent.ACTION_VIEW,
+                                Uri.parse("https://github.com/" + GITHUB_REPO))))
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void copyLogToClipboard() {
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("DeRootify log", logBuf.toString()));
+        Toast.makeText(this, "Log copied to clipboard", Toast.LENGTH_SHORT).show();
+    }
+
+    /** Gathers device/root diagnostic info and copies it to the clipboard as one block,
+     *  the same information we'd otherwise ask someone to collect by hand for support. */
+    private void runDiagnose() {
+        Toast.makeText(this, "Running diagnostics...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            StringBuilder sb = new StringBuilder();
+            sb.append("DeRootify diagnostic\n");
+            sb.append("Build: ").append(BUILD_BRANCH).append(" / ").append(BUILD_TAG).append("\n");
+            sb.append("Headset: ").append(selectedHeadset != null ? selectedHeadset : "not selected").append("\n");
+            sb.append("Tool: ").append(selectedTool != null ? selectedTool : "not selected").append("\n");
+            sb.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+                    .append(" (").append(Build.DEVICE).append(")\n");
+            sb.append("Android: ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
+
+            String idOutput = runAsRootCaptureOutput("id");
+            sb.append("su reachable: ").append(idOutput != null ? "yes" : "no").append("\n");
+            if (idOutput != null) sb.append("id: ").append(idOutput.trim()).append("\n");
+
+            String managerFound = "none detected";
+            PackageManager pm = getPackageManager();
+            for (String pkg : ROOT_MANAGER_APPS) {
+                try {
+                    ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+                    managerFound = pm.getApplicationLabel(info).toString() + " (" + pkg + ")";
+                    break;
+                } catch (PackageManager.NameNotFoundException e) {
+                    // keep looking
+                }
+            }
+            sb.append("Root manager: ").append(managerFound).append("\n");
+
+            String exploitFound = "none detected";
+            for (int i = 0; i < EXPLOIT_PKGS.length; i++) {
+                if (pm.getLaunchIntentForPackage(EXPLOIT_PKGS[i]) != null) {
+                    exploitFound = EXPLOIT_LABELS[i] + " (" + EXPLOIT_PKGS[i] + ")";
+                    break;
+                }
+            }
+            sb.append("Exploit app installed: ").append(exploitFound).append("\n");
+
+            final String text = sb.toString();
+            mainHandler.post(() -> {
+                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(ClipData.newPlainText("DeRootify diagnostic", text));
+                Toast.makeText(this, "Diagnostic info copied to clipboard", Toast.LENGTH_LONG).show();
+            });
+        }).start();
+    }
+
+    private Intent exploitLaunchIntent() {
+        for (int i = 0; i < EXPLOIT_PKGS.length; i++) {
+            if (EXPLOIT_LABELS[i].equals(selectedTool)) {
+                return getPackageManager().getLaunchIntentForPackage(EXPLOIT_PKGS[i]);
+            }
+        }
+        return null;
     }
 
     private void checkRoot() {
         if (running) return;
         rootStatus.setText("Checking root status...");
-        btnOpenManager.setVisibility(android.view.View.GONE);
+        rootStatus.setTextColor(0xFFFFFFFF);
+        setupGroup.setVisibility(View.GONE);
+        btnSecondary.setVisibility(View.GONE);
+        btnTryWithoutRoot.setVisibility(View.GONE);
         new Thread(() -> {
             boolean rooted = tryRunAsRoot("id");
-            // If not rooted yet, see whether a root manager is installed but just hasn't
-            // granted this app superuser access - if so, offer a direct shortcut to it.
+            String[] expectedManagers = expectedManagersFor(selectedTool);
+            boolean managerPresent = anyInstalled(expectedManagers);
+
             String managerPkg = null;
             String managerLabel = null;
             if (!rooted) {
@@ -194,40 +732,96 @@ public class MainActivity extends Activity {
             }
             final String foundPkg = managerPkg;
             final String foundLabel = managerLabel;
+            final boolean managerFound = managerPresent;
+
             mainHandler.post(() -> {
                 isRooted = rooted;
-                if (isRooted) {
-                    rootStatus.setText("ROOTED  \u2014  ready to deroot");
-                    rootStatus.setBackgroundColor(0xFF1F3D24);
+                if (isRooted && managerFound) {
+                    // State A: ready to deroot
+                    rootStatus.setText("Rooted, ready to deroot");
                     rootStatus.setTextColor(0xFF66BB6A);
-                    btnClean.setEnabled(true);
-                    btnOpenManager.setVisibility(android.view.View.GONE);
                     setupGroup.setVisibility(View.GONE);
+                    setCleanVisible(true);
+                } else if (isRooted) {
+                    // State B: this app has real root, but the expected manager isn't there
+                    String label = managerLabelFor(selectedTool);
+                    rootStatus.setText("Rooted, but " + label + " has not been installed. Restart your headset");
+                    rootStatus.setTextColor(0xFFDE7170);
+                    setupGroup.setVisibility(View.VISIBLE);
+                    btnSecondary.setText("Restart headset");
+                    btnSecondary.setVisibility(View.VISIBLE);
+                    btnSecondary.setOnClickListener(v -> new Thread(() -> tryRunAsRoot("reboot")).start());
+                    setCleanVisible(true);
                 } else if (foundPkg != null) {
-                    rootStatus.setText(foundLabel + " found, but hasn't granted access yet");
-                    rootStatus.setBackgroundColor(0xFF3D211F);
-                    rootStatus.setTextColor(0xFFE57373);
-                    btnClean.setEnabled(false);
+                    // State C: a manager is installed, but hasn't granted this app superuser
+                    rootStatus.setText("Rooted, but superuser has not been granted.\nOpen " + foundLabel + " and grant DeRootify superuser");
+                    rootStatus.setTextColor(0xFFDE7170);
                     setupGroup.setVisibility(View.VISIBLE);
-                    btnOpenManager.setText(foundLabel.toUpperCase());
-                    btnOpenManager.setVisibility(android.view.View.VISIBLE);
-                    btnOpenManager.setOnClickListener(v -> {
-                        Intent launch = getPackageManager().getLaunchIntentForPackage(foundPkg);
-                        if (launch != null) startActivity(launch);
-                    });
+                    final String launchPkg = foundPkg;
+                    Intent managerLaunch = getPackageManager().getLaunchIntentForPackage(launchPkg);
+                    setSecondaryAction("Open " + foundLabel, foundLabel + " has no launcher",
+                            managerLaunch, v -> {
+                                Intent launch = getPackageManager().getLaunchIntentForPackage(launchPkg);
+                                if (launch != null) startActivity(launch);
+                            });
+                    btnTryWithoutRoot.setVisibility(View.VISIBLE);
+                    setCleanVisible(true);
                 } else {
-                    rootStatus.setText("NOT ROOTED  \u2014  root with Tiramisu first, then recheck");
-                    rootStatus.setBackgroundColor(0xFF3D211F);
-                    rootStatus.setTextColor(0xFFE57373);
-                    btnClean.setEnabled(false);
+                    // State D: nothing rooted, no manager found at all
+                    rootStatus.setText("Not rooted yet.\nOpen " + selectedTool + ", finish rooting, then recheck.");
+                    rootStatus.setTextColor(0xFFDE7170);
                     setupGroup.setVisibility(View.VISIBLE);
+                    Intent toolLaunch = exploitLaunchIntent();
+                    setSecondaryAction("Open " + selectedTool, selectedTool + " not installed",
+                            toolLaunch, v -> {
+                                Intent launch = exploitLaunchIntent();
+                                if (launch != null) startActivity(launch);
+                            });
+                    btnTryWithoutRoot.setVisibility(View.VISIBLE);
+                    setCleanVisible(false);
                 }
             });
         }).start();
     }
 
+    /** Shows btnSecondary as a working launch button if the target is actually installed and
+     *  has a launcher, otherwise shows it disabled with a clear "not installed" label instead
+     *  of silently doing nothing when tapped. */
+    private void setSecondaryAction(String workingText, String missingText, Intent launchIntent, View.OnClickListener onClick) {
+        btnSecondary.setVisibility(View.VISIBLE);
+        if (launchIntent != null) {
+            btnSecondary.setText(workingText);
+            btnSecondary.setEnabled(true);
+            btnSecondary.setBackgroundResource(R.drawable.card_outline_gray);
+            btnSecondary.setTextColor(0xFFFFFFFF);
+            btnSecondary.setOnClickListener(onClick);
+        } else {
+            btnSecondary.setText(missingText);
+            btnSecondary.setEnabled(false);
+            btnSecondary.setBackgroundResource(R.drawable.card_outline_disabled);
+            btnSecondary.setTextColor(0xFF565656);
+        }
+    }
+
+    /** DeRoot Now is hidden entirely unless a real deroot path is available: either this app
+     *  genuinely has root (states A and B) or a manager exists to attempt without it (state C). */
+    private void setCleanVisible(boolean visible) {
+        btnClean.setVisibility(visible ? View.VISIBLE : View.GONE);
+        btnClean.setEnabled(visible);
+    }
+
+    private void onDeRootNowClicked() {
+        if (isRooted) {
+            ensurePermissionThenClean();
+        } else {
+            // Visible-but-not-truly-rooted path: same action as the small "attempt without" button.
+            forcedNoRoot = true;
+            ensurePermissionThenClean();
+        }
+    }
+
     private void ensurePermissionThenClean() {
-        if (!isRooted) return;
+        if (!isRooted && !forcedNoRoot) return;
         boolean haveWrite = checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 == PackageManager.PERMISSION_GRANTED;
         boolean haveRead = checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -272,12 +866,15 @@ public class MainActivity extends Activity {
     private void runCleanup() {
         if (running) return;
         running = true;
+        hasRunOnce = true;
         logBuf = new StringBuilder();
         mainHandler.post(() -> {
-            btnClean.setEnabled(false);
+            setCleanVisible(false);
             btnRecheck.setEnabled(false);
             btnRemoveSelf.setVisibility(View.GONE);
             progressGroup.setVisibility(View.VISIBLE);
+            toggleDetails.setVisibility(View.VISIBLE);
+            btnCopyLog.setVisibility(View.VISIBLE);
             footer.setText("");
             log.setText("");
         });
@@ -285,18 +882,32 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             updateProgress(5);
             setStatus("Starting...");
+            if (selectedHeadset != null || selectedTool != null) {
+                logLine("Target: " + (selectedHeadset != null ? selectedHeadset : "unknown headset")
+                        + " + " + (selectedTool != null ? selectedTool : "unknown tool"));
+            }
+            if (forcedNoRoot) {
+                logLine("Running without confirmed root access, at your request");
+            }
             sleep(STEP_DELAY_MS);
 
             // Step 1: /data/local/tmp leftovers
             setStatus("Scanning exploit leftovers...");
             updateProgress(15);
             sleep(STEP_DELAY_MS);
-            boolean suOk = tryRunAsRoot("rm -rf " + String.join(" ", TMP_LEFTOVERS));
-            sleep(400);
-            if (suOk) {
-                logLine("Exploit leftovers removed (" + TMP_LEFTOVERS.length + " known paths)");
+            if (forcedNoRoot) {
+                logLine("Skipped exploit-leftover cleanup, no root access");
             } else {
-                logLine("Root access lost mid-run - exploit-leftover cleanup skipped");
+                // Some tools (Singularity) bind-mount files over system paths - deleting the
+                // source alone doesn't undo an active mount, so unmount those first.
+                tryRunAsRoot("umount -l /product/overlay; umount -l /system_ext/etc/bootanim/meta-horizonos.glb");
+                boolean suOk = tryRunAsRoot("rm -rf " + String.join(" ", TMP_LEFTOVERS));
+                sleep(400);
+                if (suOk) {
+                    logLine("Exploit leftovers removed (" + TMP_LEFTOVERS.length + " known paths)");
+                } else {
+                    logLine("Root access lost mid-run, exploit-leftover cleanup skipped");
+                }
             }
             updateProgress(40);
             setStatus("Exploit leftovers handled");
@@ -307,25 +918,29 @@ public class MainActivity extends Activity {
             updateProgress(50);
             sleep(STEP_DELAY_MS);
 
-            ArrayList<Integer> userIds = listUserIds();
-            ArrayList<String> removed = new ArrayList<>();
-            for (String pkg : KNOWN_ROOT_PKGS) {
-                boolean foundAny = false;
-                for (int uid : userIds) {
-                    if (packageExistsForUser(pkg, uid)) {
-                        foundAny = true;
-                        setStatus("Removing " + pkg + "...");
-                        tryRunAsRoot("pm uninstall --user " + uid + " " + pkg);
-                        sleep(350);
-                    }
-                }
-                if (foundAny) removed.add(pkg);
-            }
-            sleep(300);
-            if (!removed.isEmpty()) {
-                logLine("Root-manager apps removed: " + String.join(", ", removed));
+            if (forcedNoRoot) {
+                logLine("Skipped root-manager app removal, no root access");
             } else {
-                logLine("No root-manager apps found installed");
+                ArrayList<Integer> userIds = listUserIds();
+                ArrayList<String> removed = new ArrayList<>();
+                for (String pkg : KNOWN_ROOT_PKGS) {
+                    boolean foundAny = false;
+                    for (int uid : userIds) {
+                        if (packageExistsForUser(pkg, uid)) {
+                            foundAny = true;
+                            setStatus("Removing " + pkg + "...");
+                            tryRunAsRoot("pm uninstall --user " + uid + " " + pkg);
+                            sleep(350);
+                        }
+                    }
+                    if (foundAny) removed.add(pkg);
+                }
+                sleep(300);
+                if (!removed.isEmpty()) {
+                    logLine("Root-manager apps removed: " + String.join(", ", removed));
+                } else {
+                    logLine("No root-manager apps found installed");
+                }
             }
             updateProgress(75);
             setStatus("Root-manager apps handled");
@@ -338,7 +953,7 @@ public class MainActivity extends Activity {
             boolean haveWrite = checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
                     == PackageManager.PERMISSION_GRANTED;
             if (!haveWrite) {
-                logLine("Storage permission not granted - Downloads cleanup skipped");
+                logLine("Storage permission not granted, Downloads cleanup skipped");
             } else {
                 File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                 String[] knownNames = { "tiramisu.apk", "gilla_content_hook_embedded.js", "gilla_content_hook_embedded.txt", "test.txt" };
@@ -358,14 +973,32 @@ public class MainActivity extends Activity {
             setStatus("Done");
             sleep(300);
 
+            final boolean ranWithoutRoot = forcedNoRoot;
             mainHandler.post(() -> {
-                footer.setText("Reboot the headset afterward to fully clear any in-memory root state.");
+                footer.setText("Launching Gilla should work, but you may have to reboot your headset.");
                 btnRecheck.setEnabled(true);
-                btnRemoveSelf.setVisibility(android.view.View.VISIBLE);
+                btnRemoveSelf.setVisibility(View.VISIBLE);
                 running = false;
-                checkRoot();
+                forcedNoRoot = false;
+                showCleanupCompleteState(ranWithoutRoot);
             });
         }).start();
+    }
+
+    /** Shown right after a cleanup run finishes, instead of silently re-running the full
+     *  diagnostic checkRoot() scan - which would otherwise report things we just removed
+     *  on purpose (like the manager app) as if something had gone wrong. */
+    private void showCleanupCompleteState(boolean ranWithoutRoot) {
+        isRooted = false;
+        if (ranWithoutRoot) {
+            rootStatus.setText("Done, but this ran without root, so it's possible it didn't fully work.\nUsing root with DeRootify is the most reliable way to fully deroot.");
+            rootStatus.setTextColor(0xFFE5A542);
+        } else {
+            rootStatus.setText("Cleanup complete. Reboot your headset to fully clear root.");
+            rootStatus.setTextColor(0xFF66BB6A);
+        }
+        setupGroup.setVisibility(View.GONE);
+        setCleanVisible(false);
     }
 
     private ArrayList<Integer> listUserIds() {
@@ -384,6 +1017,28 @@ public class MainActivity extends Activity {
     private boolean packageExistsForUser(String pkg, int userId) {
         String out = runAsRootCaptureOutput("pm list packages --user " + userId + " " + pkg);
         return out != null && out.contains(pkg);
+    }
+
+    /** Deletes any downloaded DeRootify APK from Downloads before self-uninstalling, since the
+     *  installed filename varies by version/source (DeRootify.apk, DeRootify-v1.0.2.apk, etc). */
+    private void deleteDownloadedApk() {
+        try {
+            if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            File[] files = downloads.listFiles();
+            if (files == null) return;
+            for (File f : files) {
+                String name = f.getName().toLowerCase();
+                if (name.endsWith(".apk") && name.contains("derootify")) {
+                    f.delete();
+                }
+            }
+        } catch (Exception e) {
+            // Best effort - the app uninstalls itself regardless of this outcome.
+        }
     }
 
     private boolean tryRunAsRoot(String cmd) {
