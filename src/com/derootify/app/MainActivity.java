@@ -100,13 +100,31 @@ public class MainActivity extends Activity {
     // Root managers that have their own "grant superuser to this app" screen.
     private static final String[] ROOT_MANAGER_APPS = {
         "com.sukisu.nova",
+        "com.sukisu.ultra",
+        "com.resukisu.resukisu",
         "com.topjohnwu.magisk",
         "com.singularity.magisk",
+        "io.github.vvb2060.magisk",
         "eu.chainfire.supersu",
         "com.noshufou.android.su",
         "com.koushikdutta.superuser",
+        "com.thirdparty.superuser",
         "com.kingouser.com",
-        "me.weishu.kernelsu"
+        "com.kingroot.kinguser",
+        "com.kingo.root",
+        "me.weishu.kernelsu",
+        "com.rifsxd.ksunext",
+        "me.bmax.apatch",
+        "org.matrix.vector.manager",
+        "org.lsposed.manager",
+        "com.zachspong.temprootremovejb",
+        "com.ramdroid.appquarantine",
+        "com.ramdroid.appquarantinepro",
+        "com.koushikdutta.rommanager",
+        "com.koushikdutta.rommanager.license",
+        "com.dimonvideo.luckypatcher",
+        "com.chelpus.lackypatch",
+        "com.formyhm.hideroot"
     };
 
     // Known root-exploit apps (not managers) - each gets a package to uninstall and,
@@ -186,7 +204,7 @@ public class MainActivity extends Activity {
 
     private static final String GITHUB_REPO = "RandomShitTest/DeRootify";
     private static final String BUILD_BRANCH = "main";
-    private static final String BUILD_TAG = "v1.1.2";
+    private static final String BUILD_TAG = "v1.1.3";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
