@@ -1,10 +1,10 @@
 # DeRootify
 
-> ### 🗄️ Archived
+> ###  Archived
 >
 > Tiramisu and the other root methods this app supports have been patched by Meta, so this repo won't be getting further updates.
 >
-> I don't care about the drama or whatever happened, and it's unlikely I'll pick this back up given how toxic the Gilla community has been. Sorry for the inconvenience.
+> I don't care about the drama or whatever happened, and it's unlikely I'll pick this back up given how toxic the Gilla community is and forever will be. Sorry for the inconvenience.
 >
 > Looking for something actively maintained? Check out **[SherRoot](https://github.com/johnnygoodboy333-blip/SherRoot)** instead.
 
